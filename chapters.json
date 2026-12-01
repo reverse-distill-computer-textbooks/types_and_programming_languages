@@ -1,0 +1,50 @@
+[
+  {
+    "title": "What types guarantee",
+    "path": "chapters/01-foundations.md"
+  },
+  {
+    "title": "Operational semantics and interpreters",
+    "path": "chapters/02-evaluation.md"
+  },
+  {
+    "title": "Lambda calculus, binding and substitution",
+    "path": "chapters/03-functions.md"
+  },
+  {
+    "title": "Constructing a type checker and proving safety",
+    "path": "chapters/04-simple-types.md"
+  },
+  {
+    "title": "Algebraic data, products, sums and pattern matching",
+    "path": "chapters/05-data.md"
+  },
+  {
+    "title": "State, references, effects and failure",
+    "path": "chapters/06-state.md"
+  },
+  {
+    "title": "Subtyping, variance and object interfaces",
+    "path": "chapters/07-subtyping.md"
+  },
+  {
+    "title": "Recursive types and recursive programs",
+    "path": "chapters/08-recursion.md"
+  },
+  {
+    "title": "Type inference, constraints and let polymorphism",
+    "path": "chapters/09-inference.md"
+  },
+  {
+    "title": "Universal types and abstraction boundaries",
+    "path": "chapters/10-polymorphism.md"
+  },
+  {
+    "title": "Bounds, kinds and type-level functions",
+    "path": "chapters/11-type-level.md"
+  },
+  {
+    "title": "Supplement: modern type systems in practice",
+    "path": "chapters/12-modern.md"
+  }
+]
