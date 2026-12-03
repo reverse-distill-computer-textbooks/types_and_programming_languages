@@ -5,6 +5,7 @@ Original university-level revision materials on programming language theory, ins
 ## Read
 
 - [GitHub Pages reader](https://reverse-distill-computer-textbooks.github.io/types_and_programming_languages/) (requires Pages deployment)
+- [Textbook-order syllabus](syllabus.md): 32 book chapters mapped to the guide, with coverage labels and new notes for chapters 6, 7 and 12. In the reader, use **Read in textbook order**; in GitHub, start with the linked syllabus file.
 - Markdown chapters below. Each has explanations, why/when guidance, examples and review questions.
 
 1. [What types guarantee](chapters/01-foundations.md)
@@ -26,7 +27,7 @@ Work through foundations, evaluation and binding first; then simple type checkin
 
 ## Local reader
 
-From repository root run `python -m http.server 8000`, then visit http://localhost:8000/. The browser fetches Markdown files and uses version-pinned CDN libraries for Markdown rendering, sanitization and syntax highlighting. Internet access is needed for these libraries. Search loads all chapters and matches terms case-insensitively. Direct links use URL fragments.
+From repository root run `python -m http.server 8000`, then visit http://localhost:8000/. The browser fetches Markdown files and uses version-pinned CDN libraries for Markdown rendering, sanitization and syntax highlighting. Internet access is needed for these libraries. Search covers the topic guide, syllabus, and three book-aligned notes. Direct links use URL fragments (for example, `#3` for the original fourth topic unit, `#syllabus` for the textbook view, and `#book-07` for the interpreter notes).
 
 ## Publish
 
@@ -44,4 +45,4 @@ Existing repository license retained; it does not license the original textbook.
 
 ## Validate the repository
 
-Run `python scripts/check.py` to verify the chapter manifest, required pedagogical elements, code-fence balance and diagram paths. Browser behavior and code example execution require separate testing.
+Run `python scripts/check.py` to verify the chapter manifest, required pedagogical elements, code-fence balance and diagram paths. Run `python -m unittest discover -s tests -v` to test the nameless evaluator, or `python examples/nameless.py` to run its sample. Other illustrative examples are not part of this test suite.

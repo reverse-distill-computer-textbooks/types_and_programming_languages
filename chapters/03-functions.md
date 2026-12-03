@@ -54,6 +54,8 @@ The term (λx.x x)(λx.x x) reduces to itself. The untyped calculus allows this;
 
 **Why:** Expressiveness and termination guarantees compete. **When:** Restrict recursion in proof languages where normalization matters.
 
+For a worked treatment of nameless substitution and a runnable evaluator, see [book chapter 6](../book/06-nameless.md) and [book chapter 7](../book/07-interpreter.md).
+
 ## Exam practice
 
 Find free variables of λx.(x (λy.z)), and reduce (λx.λy.x) y without capture. **Answers:** {z}; λfresh.y.

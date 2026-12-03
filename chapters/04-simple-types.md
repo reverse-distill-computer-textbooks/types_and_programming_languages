@@ -65,6 +65,8 @@ For beta reduction, preservation requires a substitution lemma: if Γ,x:A ⊢ e:
 
 **Why:** Running examples is insufficient to establish soundness. **When:** Prove these properties when changing a language's type rules or evaluator.
 
+Safety does not by itself guarantee termination. [Book chapter 12](../book/12-normalization.md) proves termination for a pure simply typed fragment.
+
 ## Exam practice
 
 1. Why is closedness needed for the usual progress theorem?
