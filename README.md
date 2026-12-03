@@ -5,7 +5,7 @@ Original university-level revision materials on programming language theory, ins
 ## Read
 
 - [GitHub Pages reader](https://reverse-distill-computer-textbooks.github.io/types_and_programming_languages/) (requires Pages deployment)
-- [Textbook-order syllabus](syllabus.md): one dedicated note for each of the 32 textbook chapters, with cross-references to the original guide. In the reader, use **Read in textbook order**; in GitHub, start with the linked syllabus file.
+- [Textbook-order syllabus](syllabus.md): one dedicated note for each of the 32 textbook chapters, with cross-references to the original guide. The reader opens to the syllabus and lists the same 32 chapters in its sidebar. Expand **Original 12-topic guide** for the older reading path. In GitHub, start with the linked syllabus file.
 - Markdown chapters below. Each has explanations, why/when guidance, examples and review questions.
 
 1. [What types guarantee](chapters/01-foundations.md)

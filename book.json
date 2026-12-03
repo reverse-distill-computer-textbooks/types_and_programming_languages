@@ -2,7 +2,8 @@
   {
     "number": 1,
     "title": "What a type system buys you",
-    "path": "book/01-why-types.md"
+    "path": "book/01-why-types.md",
+    "part": "Introduction and preliminaries"
   },
   {
     "number": 2,
@@ -12,7 +13,8 @@
   {
     "number": 3,
     "title": "Evaluating Booleans and natural numbers",
-    "path": "book/03-untyped-arithmetic.md"
+    "path": "book/03-untyped-arithmetic.md",
+    "part": "I. Untyped systems"
   },
   {
     "number": 4,
@@ -37,7 +39,8 @@
   {
     "number": 8,
     "title": "Making arithmetic type-safe",
-    "path": "book/08-typed-arithmetic.md"
+    "path": "book/08-typed-arithmetic.md",
+    "part": "II. Simple types"
   },
   {
     "number": 9,
@@ -72,7 +75,8 @@
   {
     "number": 15,
     "title": "Safe substitution across types",
-    "path": "book/15-subtyping.md"
+    "path": "book/15-subtyping.md",
+    "part": "III. Subtyping"
   },
   {
     "number": 16,
@@ -97,7 +101,8 @@
   {
     "number": 20,
     "title": "Recursive types and unfolding",
-    "path": "book/20-recursive-types.md"
+    "path": "book/20-recursive-types.md",
+    "part": "IV. Recursive types"
   },
   {
     "number": 21,
@@ -107,7 +112,8 @@
   {
     "number": 22,
     "title": "Reconstructing type information",
-    "path": "book/22-reconstruction.md"
+    "path": "book/22-reconstruction.md",
+    "part": "V. Polymorphism"
   },
   {
     "number": 23,
@@ -142,7 +148,8 @@
   {
     "number": 29,
     "title": "Kinds and type constructors",
-    "path": "book/29-kinds.md"
+    "path": "book/29-kinds.md",
+    "part": "VI. Higher-order systems"
   },
   {
     "number": 30,

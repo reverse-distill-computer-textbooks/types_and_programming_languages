@@ -41,9 +41,11 @@ def build() -> dict[str, str]:
         assert match, (path, head)
         title = match.group(1)
         relative = path.relative_to(ROOT).as_posix()
-        entries.append({"number": n, "title": title, "path": relative})
+        entry = {"number": n, "title": title, "path": relative}
         if n in PARTS:
+            entry["part"] = PARTS[n]
             sections += ["", f"## {PARTS[n]}", ""]
+        entries.append(entry)
         extra = ", ".join(f"[Guide {i}]({topics[i-1]['path']})" for i in TOPICS[n-1])
         suffix = f" · Also see {extra}" if extra else ""
         sections.append(f"{n}. [{title}]({relative}){suffix}")
