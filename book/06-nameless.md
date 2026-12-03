@@ -14,6 +14,8 @@ A de Bruijn index counts enclosing binders outward, starting at zero. Keep the n
 
 **Why:** Alpha-equivalent terms, such as λx.x and λz.z, have the same representation in the same external context. **When:** Use indices in a small compiler or proof kernel when you want structural equality and don't want to generate fresh names. Keep source names separately for diagnostics. Unlike de Bruijn levels, indices are relative to the point of use.
 
+![Nested binding regions for x and y](../images/nameless-scope.svg)
+
 ## Shifting and substitution
 
 Moving a term across a binder changes indices that refer outside the moved fragment, not indices belonging to binders inside it. A shift carries a cutoff c. At a variable i, leave i below c unchanged; otherwise add the shift amount. Descending under λ increments c. For example, shift λ.(0 1) up by one: 0 remains bound inside the fragment; 1 becomes 2 because its binder is one slot farther away.
@@ -34,7 +36,7 @@ substitute at depth 1: λ.1 → λ.2
 remove parameter:     λ.2 → λ.1
 ~~~
 
-The result λ.1 still refers to z, not the new nearest binder. A closed-input evaluator may never expose this case directly; unit-test the substitution function on open fragments.
+The result λ.1 still refers to z, not the new nearest binder. This is a statement about contracting an open redex, not a claim that a weak call-by-value evaluator treats a free variable as a value. A closed-input evaluator may never expose this case directly; unit-test the substitution function on open fragments.
 
 ## Exam practice
 

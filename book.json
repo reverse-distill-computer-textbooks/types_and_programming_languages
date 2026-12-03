@@ -1,0 +1,162 @@
+[
+  {
+    "number": 1,
+    "title": "What a type system buys you",
+    "path": "book/01-why-types.md"
+  },
+  {
+    "number": 2,
+    "title": "Mathematical tools for language proofs",
+    "path": "book/02-mathematical-toolkit.md"
+  },
+  {
+    "number": 3,
+    "title": "Evaluating Booleans and natural numbers",
+    "path": "book/03-untyped-arithmetic.md"
+  },
+  {
+    "number": 4,
+    "title": "A small-step arithmetic interpreter",
+    "path": "book/04-arithmetic-interpreter.md"
+  },
+  {
+    "number": 5,
+    "title": "Computing with untyped lambda terms",
+    "path": "book/05-untyped-lambda.md"
+  },
+  {
+    "number": 6,
+    "title": "Nameless terms",
+    "path": "book/06-nameless.md"
+  },
+  {
+    "number": 7,
+    "title": "Implementing a nameless lambda evaluator",
+    "path": "book/07-interpreter.md"
+  },
+  {
+    "number": 8,
+    "title": "Making arithmetic type-safe",
+    "path": "book/08-typed-arithmetic.md"
+  },
+  {
+    "number": 9,
+    "title": "Function types and the simply typed calculus",
+    "path": "book/09-simple-functions.md"
+  },
+  {
+    "number": 10,
+    "title": "Turn simple typing rules into a checker",
+    "path": "book/10-simple-typechecker.md"
+  },
+  {
+    "number": 11,
+    "title": "Extend the core without losing the rules",
+    "path": "book/11-simple-extensions.md"
+  },
+  {
+    "number": 12,
+    "title": "Normalization for simple types",
+    "path": "book/12-normalization.md"
+  },
+  {
+    "number": 13,
+    "title": "Preserve types while the store changes",
+    "path": "book/13-store-typing.md"
+  },
+  {
+    "number": 14,
+    "title": "Type exceptional control flow",
+    "path": "book/14-exception-flow.md"
+  },
+  {
+    "number": 15,
+    "title": "Safe substitution across types",
+    "path": "book/15-subtyping.md"
+  },
+  {
+    "number": 16,
+    "title": "Making subtype checking executable",
+    "path": "book/16-subtyping-metatheory.md"
+  },
+  {
+    "number": 17,
+    "title": "A structural subtype checker in code",
+    "path": "book/17-subtyping-checker.md"
+  },
+  {
+    "number": 18,
+    "title": "Objects built from functions and private state",
+    "path": "book/18-imperative-objects.md"
+  },
+  {
+    "number": 19,
+    "title": "A small nominal model of Java",
+    "path": "book/19-featherweight-java.md"
+  },
+  {
+    "number": 20,
+    "title": "Recursive types and unfolding",
+    "path": "book/20-recursive-types.md"
+  },
+  {
+    "number": 21,
+    "title": "Proving and checking recursive subtyping",
+    "path": "book/21-recursive-comparison.md"
+  },
+  {
+    "number": 22,
+    "title": "Reconstructing type information",
+    "path": "book/22-reconstruction.md"
+  },
+  {
+    "number": 23,
+    "title": "Universal types and System F",
+    "path": "book/23-universal-types.md"
+  },
+  {
+    "number": 24,
+    "title": "Existential types and representation hiding",
+    "path": "book/24-existential-types.md"
+  },
+  {
+    "number": 25,
+    "title": "Implementing explicit System F",
+    "path": "book/25-system-f-implementation.md"
+  },
+  {
+    "number": 26,
+    "title": "Polymorphism with upper bounds",
+    "path": "book/26-bounded-quantification.md"
+  },
+  {
+    "number": 27,
+    "title": "Sharing imperative method tables",
+    "path": "book/27-imperative-objects-revisited.md"
+  },
+  {
+    "number": 28,
+    "title": "Checking bounded polymorphism",
+    "path": "book/28-bounded-quantification-metatheory.md"
+  },
+  {
+    "number": 29,
+    "title": "Kinds and type constructors",
+    "path": "book/29-kinds.md"
+  },
+  {
+    "number": 30,
+    "title": "System F with type operators",
+    "path": "book/30-higher-order-polymorphism.md"
+  },
+  {
+    "number": 31,
+    "title": "Subtyping at higher kinds",
+    "path": "book/31-higher-order-subtyping.md"
+  },
+  {
+    "number": 32,
+    "title": "Immutable objects and self-returning methods",
+    "path": "book/32-functional-objects.md"
+  }
+]

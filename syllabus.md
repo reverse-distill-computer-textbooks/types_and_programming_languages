@@ -1,147 +1,58 @@
 # Read in textbook order
 
-Use this syllabus alongside Benjamin C. Pierce’s [2002 textbook](https://mitpress.ublish.com/book/types-and-programming-languages). Numbers follow the [author’s table of contents](https://www.cis.upenn.edu/~bcpierce/tapl/contents.pdf); topic labels are abbreviated. The original twelve guide units are still available.
+Read the 32 original chapter notes alongside Benjamin C. Pierce’s [2002 textbook](https://mitpress.ublish.com/book/types-and-programming-languages). Chapter numbers follow the [author’s table of contents](https://www.cis.upenn.edu/~bcpierce/tapl/contents.pdf). Title wording and examples are independent. The links labeled “Guide” point to the original topic-based route, not additional textbook chapters.
 
-**Core:** the main idea is covered, not every section. **Partial:** adjacent or introductory material only. **Missing:** no dedicated treatment. The chapter 6, 7 and 12 notes are original, and chapter 7 uses Python rather than ML.
+Each book note explains the motivating problem, when to use the concept, a worked example, and exam practice. For implementation chapters, the guide uses original examples and is not a port of the book’s ML software.
 
 ## Introduction and preliminaries
 
-### 1. Why types
-
-**Core.** [Guide 1](chapters/01-foundations.md). Type-system goals and static vs. dynamic checks.
-
-### 2. Mathematical foundations
-
-**Partial.** [Guide 1](chapters/01-foundations.md). Structural and derivation induction; add relations, well-founded induction and proof drills.
+1. [What a type system buys you](book/01-why-types.md) · Also see [Guide 1](chapters/01-foundations.md)
+2. [Mathematical tools for language proofs](book/02-mathematical-toolkit.md) · Also see [Guide 1](chapters/01-foundations.md)
 
 ## I. Untyped systems
 
-### 3. Untyped arithmetic
-
-**Partial.** [Guide 2](chapters/02-evaluation.md). Small-step arithmetic by analogy; add Pierce’s Boolean/numeric rules, values and stuck terms.
-
-### 4. Arithmetic implementation
-
-**Partial.** [Guide 2](chapters/02-evaluation.md). Python addition evaluator; add a full Boolean/numeric evaluator with tests.
-
-### 5. Untyped λ-calculus
-
-**Core.** [Guide 2](chapters/02-evaluation.md) · [Guide 3](chapters/03-functions.md). Untyped λ-calculus, capture avoidance, strategies and divergence.
-
-### 6. Nameless terms
-
-**Core.** [Book 6 notes](book/06-nameless.md) · [Guide 3](chapters/03-functions.md). Worked examples for contexts, shifting, substitution, and open beta reduction.
-
-### 7. λ-calculus implementation
-
-**Core.** [Book 7 notes](book/07-interpreter.md). Runnable Python call-by-value evaluator with tests; not a port of the book’s ML code.
+3. [Evaluating Booleans and natural numbers](book/03-untyped-arithmetic.md) · Also see [Guide 2](chapters/02-evaluation.md)
+4. [A small-step arithmetic interpreter](book/04-arithmetic-interpreter.md) · Also see [Guide 2](chapters/02-evaluation.md)
+5. [Computing with untyped lambda terms](book/05-untyped-lambda.md) · Also see [Guide 2](chapters/02-evaluation.md), [Guide 3](chapters/03-functions.md)
+6. [Nameless terms](book/06-nameless.md) · Also see [Guide 3](chapters/03-functions.md)
+7. [Implementing a nameless lambda evaluator](book/07-interpreter.md)
 
 ## II. Simple types
 
-### 8. Typed arithmetic
-
-**Partial.** [Guide 4](chapters/04-simple-types.md). Bool, Int and conditionals; add the typed arithmetic calculus and its own safety argument.
-
-### 9. Simply typed λ-calculus
-
-**Core.** [Guide 4](chapters/04-simple-types.md). Simply typed λ-calculus, typing rules, canonical forms and safety.
-
-### 10. Simple-type implementation
-
-**Partial.** [Guide 4](chapters/04-simple-types.md). Python type checker exists; add a matching evaluator and end-to-end tests.
-
-### 11. Core extensions
-
-**Partial.** [Guide 5](chapters/05-data.md) · [Guide 8](chapters/08-recursion.md). Products, sums, unit and desugaring; add tuples, let/ascription, fix and list rules.
-
-### 12. Normalization
-
-**Core.** [Book 12 notes](book/12-normalization.md) · [Guide 3](chapters/03-functions.md). Logical-relations proof for weak call-by-value evaluation of a pure simply typed calculus.
-
-### 13. References
-
-**Partial.** [Guide 6](chapters/06-state.md). Store and aliasing covered; add formal store extension and preservation cases.
-
-### 14. Exceptions
-
-**Partial.** [Guide 6](chapters/06-state.md). Rust Result analogy; add raise/handle rules and propagation tests.
+8. [Making arithmetic type-safe](book/08-typed-arithmetic.md) · Also see [Guide 4](chapters/04-simple-types.md)
+9. [Function types and the simply typed calculus](book/09-simple-functions.md) · Also see [Guide 4](chapters/04-simple-types.md)
+10. [Turn simple typing rules into a checker](book/10-simple-typechecker.md) · Also see [Guide 4](chapters/04-simple-types.md)
+11. [Extend the core without losing the rules](book/11-simple-extensions.md) · Also see [Guide 5](chapters/05-data.md), [Guide 8](chapters/08-recursion.md)
+12. [Normalization for simple types](book/12-normalization.md) · Also see [Guide 3](chapters/03-functions.md), [Guide 8](chapters/08-recursion.md)
+13. [Preserve types while the store changes](book/13-store-typing.md) · Also see [Guide 6](chapters/06-state.md)
+14. [Type exceptional control flow](book/14-exception-flow.md) · Also see [Guide 6](chapters/06-state.md)
 
 ## III. Subtyping
 
-### 15. Subtyping
-
-**Core.** [Guide 7](chapters/07-subtyping.md). Structural record and function subtyping, with variance examples.
-
-### 16. Subtyping metatheory
-
-**Partial.** [Guide 7](chapters/07-subtyping.md). Algorithmic distinction only; prove safety and equivalence to the declarative rules.
-
-### 17. Subtyping implementation
-
-**Partial.** [Guide 7](chapters/07-subtyping.md). Width-only record predicate; implement full arrow/record subtyping and integrate the checker.
-
-### 18. Imperative objects
-
-**Partial.** [Guide 6](chapters/06-state.md) · [Guide 7](chapters/07-subtyping.md). State and dispatch separately; add a worked mutable-object encoding.
-
-### 19. Featherweight Java
-
-**Missing.** Add Featherweight Java: fields, methods, casts and reduction.
+15. [Safe substitution across types](book/15-subtyping.md) · Also see [Guide 7](chapters/07-subtyping.md)
+16. [Making subtype checking executable](book/16-subtyping-metatheory.md) · Also see [Guide 7](chapters/07-subtyping.md)
+17. [A structural subtype checker in code](book/17-subtyping-checker.md) · Also see [Guide 7](chapters/07-subtyping.md)
+18. [Objects built from functions and private state](book/18-imperative-objects.md) · Also see [Guide 6](chapters/06-state.md), [Guide 7](chapters/07-subtyping.md)
+19. [A small nominal model of Java](book/19-featherweight-java.md)
 
 ## IV. Recursive types
 
-### 20. Recursive types
-
-**Core.** [Guide 8](chapters/08-recursion.md). Recursive types, unfolding and iso- vs. equi-recursion.
-
-### 21. Recursive-type metatheory
-
-**Partial.** [Guide 8](chapters/08-recursion.md). Pair memoization and coinduction sketched; add regular-tree models and subtyping proofs.
+20. [Recursive types and unfolding](book/20-recursive-types.md) · Also see [Guide 8](chapters/08-recursion.md)
+21. [Proving and checking recursive subtyping](book/21-recursive-comparison.md) · Also see [Guide 8](chapters/08-recursion.md)
 
 ## V. Polymorphism
 
-### 22. Type reconstruction
-
-**Core.** [Guide 9](chapters/09-inference.md). Constraints, unification, occurs check and let-polymorphism; no integrated inferencer.
-
-### 23. Universal types
-
-**Core.** [Guide 10](chapters/10-polymorphism.md). System F abstractions, type application and parametricity.
-
-### 24. Existentials
-
-**Core.** [Guide 10](chapters/10-polymorphism.md). Existential packaging and representation hiding; formal pack/unpack drills would help.
-
-### 25. System F implementation
-
-**Missing.** Implement a System F checker/evaluator, including type-variable shifting and substitution.
-
-### 26. Bounded quantification
-
-**Partial.** [Guide 11](chapters/11-type-level.md). Bounded-generic intuition; add F<: rules, safety and bounded existentials.
-
-### 27. Bounded imperative objects
-
-**Missing.** Revisit imperative objects using bounded polymorphism in a worked encoding.
-
-### 28. Bounded-quantification metatheory
-
-**Missing.** Add Kernel vs. Full F<:, decidability and algorithmic subtyping.
+22. [Reconstructing type information](book/22-reconstruction.md) · Also see [Guide 9](chapters/09-inference.md)
+23. [Universal types and System F](book/23-universal-types.md) · Also see [Guide 10](chapters/10-polymorphism.md)
+24. [Existential types and representation hiding](book/24-existential-types.md) · Also see [Guide 10](chapters/10-polymorphism.md)
+25. [Implementing explicit System F](book/25-system-f-implementation.md)
+26. [Polymorphism with upper bounds](book/26-bounded-quantification.md) · Also see [Guide 11](chapters/11-type-level.md)
+27. [Sharing imperative method tables](book/27-imperative-objects-revisited.md)
+28. [Checking bounded polymorphism](book/28-bounded-quantification-metatheory.md)
 
 ## VI. Higher-order systems
 
-### 29. Kinds and type operators
-
-**Core.** [Guide 11](chapters/11-type-level.md). Kinds, type operators and well-kinded application.
-
-### 30. Higher-order polymorphism
-
-**Partial.** [Guide 11](chapters/11-type-level.md) · [Guide 12](chapters/12-modern.md). Type operators and dependent-type preview; add the Fω calculus and type-level conversion.
-
-### 31. Higher-order subtyping
-
-**Partial.** [Guide 11](chapters/11-type-level.md). Combination is mentioned only; add higher-order subtyping rules and worked derivations.
-
-### 32. Functional objects
-
-**Missing.** Add a purely functional object encoding with self types and functional update.
+29. [Kinds and type constructors](book/29-kinds.md) · Also see [Guide 11](chapters/11-type-level.md)
+30. [System F with type operators](book/30-higher-order-polymorphism.md) · Also see [Guide 11](chapters/11-type-level.md), [Guide 12](chapters/12-modern.md)
+31. [Subtyping at higher kinds](book/31-higher-order-subtyping.md) · Also see [Guide 11](chapters/11-type-level.md)
+32. [Immutable objects and self-returning methods](book/32-functional-objects.md)

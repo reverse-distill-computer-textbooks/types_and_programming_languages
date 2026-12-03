@@ -5,7 +5,7 @@ Original university-level revision materials on programming language theory, ins
 ## Read
 
 - [GitHub Pages reader](https://reverse-distill-computer-textbooks.github.io/types_and_programming_languages/) (requires Pages deployment)
-- [Textbook-order syllabus](syllabus.md): 32 book chapters mapped to the guide, with coverage labels and new notes for chapters 6, 7 and 12. In the reader, use **Read in textbook order**; in GitHub, start with the linked syllabus file.
+- [Textbook-order syllabus](syllabus.md): one dedicated note for each of the 32 textbook chapters, with cross-references to the original guide. In the reader, use **Read in textbook order**; in GitHub, start with the linked syllabus file.
 - Markdown chapters below. Each has explanations, why/when guidance, examples and review questions.
 
 1. [What types guarantee](chapters/01-foundations.md)
@@ -23,11 +23,11 @@ Original university-level revision materials on programming language theory, ins
 
 ## Study workflow
 
-Work through foundations, evaluation and binding first; then simple type checking and the safety argument. Implement small extensions and test both accepted and rejected terms. Review later material on variance, inference, polymorphism and kinds. Code fences are independent illustrations (Python 3.10+, stable Rust, OCaml, Haskell and TypeScript where labeled). They are not all standalone executable programs; formal rules are plain-text notation. The examples have not been executed as a complete test suite.
+Work through foundations, evaluation and binding first; then simple type checking and the safety argument. Implement small extensions and test both accepted and rejected terms. Review later material on variance, inference, polymorphism and kinds. Code fences are independent illustrations (Python 3.10+, stable Rust, OCaml, Haskell and TypeScript where labeled). They are not all standalone executable programs; formal rules are plain-text notation. Formal traces and pseudocode are labeled separately from runnable examples; the implementation examples use original teaching code.
 
 ## Local reader
 
-From repository root run `python -m http.server 8000`, then visit http://localhost:8000/. The browser fetches Markdown files and uses version-pinned CDN libraries for Markdown rendering, sanitization and syntax highlighting. Internet access is needed for these libraries. Search covers the topic guide, syllabus, and three book-aligned notes. Direct links use URL fragments (for example, `#3` for the original fourth topic unit, `#syllabus` for the textbook view, and `#book-07` for the interpreter notes).
+From repository root run `python -m http.server 8000`, then visit http://localhost:8000/. The browser fetches Markdown files and uses version-pinned CDN libraries for Markdown rendering, sanitization and syntax highlighting. Internet access is needed for these libraries. Search covers all 32 book notes, the topic guide, and the syllabus. Direct links use URL fragments (for example, `#3` for the original fourth topic unit, `#syllabus` for the textbook view, and `#book-07` for the interpreter notes).
 
 ## Publish
 
@@ -45,4 +45,4 @@ Existing repository license retained; it does not license the original textbook.
 
 ## Validate the repository
 
-Run `python scripts/check.py` to verify the chapter manifest, required pedagogical elements, code-fence balance and diagram paths. Run `python -m unittest discover -s tests -v` to test the nameless evaluator, or `python examples/nameless.py` to run its sample. Other illustrative examples are not part of this test suite.
+Run `python scripts/build_syllabus.py` after renaming or retitling a chapter file, then `python scripts/check.py` to verify both reading paths, the generated syllabus, and local Markdown links. Run `python -m unittest discover -s tests -v` to test the nameless evaluator, or `python examples/nameless.py` to run its sample. Run `python examples/systemf.py` for the explicit System F checker and evaluator checks. Other illustrative examples are not part of the unit test suite.

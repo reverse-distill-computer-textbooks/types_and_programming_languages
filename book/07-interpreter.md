@@ -35,7 +35,7 @@ python examples/nameless.py
 python -m unittest discover -s tests -v
 ~~~
 
-The [regression suite](../tests/test_nameless.py) covers capture avoidance, slot removal, function-before-argument evaluation, no reduction under lambdas, stuck terms, and terms that reach the fuel limit. The fuel limit is a testing guard, not a termination oracle. A useful next exercise is to add a named AST and test that differently named but alpha-equivalent inputs encode identically.
+The [regression suite](../tests/test_nameless.py) covers capture avoidance, slot removal, function-before-argument evaluation, no reduction under lambdas, stuck terms, and terms that reach the fuel limit. The fuel limit is a testing guard, not a termination oracle. A substitution-based evaluator may copy an argument at multiple occurrences of a parameter. For execution rather than metatheory, an environment-based evaluator can instead capture a lexical environment and represent the argument once. A useful next exercise is to add a named AST and test that differently named but alpha-equivalent inputs encode identically.
 
 ## Exam practice
 

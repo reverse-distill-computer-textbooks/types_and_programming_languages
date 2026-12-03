@@ -40,6 +40,10 @@ For a closed term choose the empty substitution. This proves termination for the
 
 If a language adds a typed fixed-point operator with a rule fix f → f (fix f), the term fix (λx:Bool.x) can keep unfolding under call by value. Its Bool type survives those steps; it still never reaches a Boolean. The new typing rule needs a new case in the fundamental lemma, and that case cannot prove the claimed result for this operator.
 
+## What the theorem does and does not buy
+
+A weak evaluator can stop at a lambda whose body still has redexes. For example, λx:Bool.((λy:Bool.y) x) is a CBV value, although full beta reduction can simplify the body. Termination here is about reaching a value for the chosen semantics, not reducing to a unique fully normalized syntax. It also gives no useful fixed step bound: a terminating typed term can still take far longer than a finite test budget. A compiler may need a separate cost analysis even when a termination proof is available.
+
 ## Exam practice
 
 1. Why does induction over only *closed* typed terms leave a gap in the lambda case?

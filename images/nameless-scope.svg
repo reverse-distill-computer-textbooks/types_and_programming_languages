@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 214" role="img" aria-labelledby="title desc">
+  <title id="title">Indices count outward from the use site</title>
+  <desc id="desc">In lambda x, lambda y, x y, x refers to the outer binder with index one and y to the nearest binder with index zero.</desc>
+  <rect width="560" height="214" rx="14" fill="#f6f8fb"/>
+  <text x="26" y="31" font-family="system-ui,sans-serif" font-size="17" font-weight="700" fill="#172334">Read the context from inside out</text>
+  <rect x="26" y="49" width="508" height="138" rx="9" fill="#dceafa" stroke="#6593c3"/>
+  <text x="45" y="76" font-family="system-ui,sans-serif" font-size="17" fill="#172334">Outer binder λx → index 1</text>
+  <rect x="67" y="89" width="441" height="77" rx="8" fill="#fff" stroke="#6593c3"/>
+  <text x="82" y="116" font-family="system-ui,sans-serif" font-size="17" fill="#172334">Nearest binder λy → index 0</text>
+  <text x="82" y="144" font-family="monospace" font-size="19" fill="#175c9e">body x y → (1 0)</text>
+</svg>
