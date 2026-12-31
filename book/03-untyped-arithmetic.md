@@ -1,53 +1,151 @@
 # Book 3. Evaluating Booleans and natural numbers
 
-**Reading companion:** Pierce, chapter 3. Continue with [the executable evaluator](04-arithmetic-interpreter.md).
+Before adding types we need something that can go wrong. This chapter defines a language with only `true`, `false`, `if`, `0`, `succ`, `pred` and `iszero`, and says precisely what its programs mean. It is small enough to prove everything about, and it already contains the failure that types exist to prevent. You should finish able to run a term by hand, say why it stops, and recognize a stuck term.
 
-## Why start with a tiny language?
-
-Use a language with Booleans, natural numbers, and no variables. It is large enough to distinguish legal values, legitimate steps, and errors, but small enough that every evaluation rule can be inspected. No checker is assumed: the parser can accept syntactically legal expressions such as succ true even though they do not compute a number. The later type system will explain how to reject such terms before evaluation.
-
-## Syntax and values
-
-The grammar describes trees; a constructor name and its operands are enough to reconstruct the tree. Parentheses in these notes group terms and are not themselves constructors.
+## 3.1 Introduction
 
 ~~~text
-term ::= true | false | zero
-       | succ term | pred term | iszero term
-       | if term then term else term
-
-numeric value ::= zero | succ numeric value
-value         ::= true | false | numeric value
+t ::= true | false | if t then t else t
+    | 0 | succ t | pred t | iszero t
 ~~~
 
-All values are terms, but not all terms are values. In particular, succ(pred zero) is a term, not a numeric value; its child still needs evaluating. A term such as succ true is not a value either. The grammar deliberately permits such an application even though the definition of numeric values excludes it.
+`t` is a **metavariable**: it stands for any term while we talk *about* the language; it is not a variable *in* the language, which has none. A program is just a term. `succ (succ (succ 0))` is the number three; there are no other number literals.
 
-## Induction over syntax
+Nothing in this grammar stops you from writing `succ true` or `if 0 then 0 else 0`. They are syntactically fine and semantically meaningless, which is the motivation for Chapter 8.
 
-To prove that a function on terms is defined for all terms, handle true, false, and zero as base cases; show that each unary constructor preserves the property assuming it for the operand; and use three hypotheses for if, one for each subtree. For a concrete property, let size count all nodes and let height count nodes on the longest root-to-leaf path. Both are 1 on a leaf. At a conditional, height is 1 plus the largest child height, whereas size is 1 plus the sum of all three child sizes. The hypotheses make height ≤ size immediate in that case.
+## 3.2 Syntax
 
-## Ways to describe execution
+The same set of terms can be defined three equivalent ways: as the smallest set closed under "if t₁, t₂, t₃ are terms, so are succ t₁, if t₁ then t₂ else t₃, …"; as inference rules; or concretely, by stages, where S₀ is empty and Sᵢ₊₁ contains every term built from members of Sᵢ. The staged version makes one fact obvious: every term is finite and has a smallest stage at which it appears.
 
-Small-step semantics describes one change and exposes intermediate states. Big-step semantics relates a term directly to its final value, when such a derivation exists. Source-to-source evaluation rules are particularly convenient for reasoning about single-step properties and tests; a big-step implementation tends to read like a recursive interpreter. A missing big-step result need not say whether a computation diverges or gets stuck.
+We mean abstract syntax: trees, not strings. Parentheses only show the tree.
 
-**Why:** Rule-based semantics makes error boundaries explicit instead of inheriting accidental coercions from the implementation language. **When:** Use small-step rules when you need traces, stuck states, or proofs of per-step invariants. Use big-step rules for a compact description of completed evaluations.
+## 3.3 Induction on terms
 
-## Stepping the right part of a term
+Because every term is built from smaller ones, functions can be defined by recursion on terms and properties proved by induction.
 
-A conditional evaluates its condition first and selects a branch only when the condition is true or false. The unselected branch is not evaluated. For succ, pred, and iszero, reduce a reducible operand first. Then pred zero steps to zero, pred(succ nv) steps to nv when nv is a numeric value, iszero zero steps to true, and iszero(succ nv) steps to false. Once its numeric argument is a value, succ is already a value. A wrong-kind value does not trigger a rule.
+~~~python
+TRUE, FALSE, ZERO = ("true",), ("false",), ("zero",)
+
+def succ(t): return ("succ", t)
+def pred(t): return ("pred", t)
+def iszero(t): return ("iszero", t)
+def if_(c, a, b): return ("if", c, a, b)
+
+def size(t):
+    return 1 + sum(size(child) for child in t[1:])
+
+def depth(t):
+    return 1 + max((depth(child) for child in t[1:]), default=0)
+
+def constants(t):
+    if len(t) == 1:
+        return {t[0]}
+    return set().union(*(constants(child) for child in t[1:]))
+
+sample = if_(iszero(ZERO), succ(ZERO), FALSE)
+assert size(sample) == 6 and depth(sample) == 3
+assert len(constants(sample)) <= size(sample)
+~~~
+
+The last line is a lemma: a term has no more distinct constants than its size. The proof is by induction on t: a constant has one of each; `succ`, `pred` and `iszero` add size but no constants; for `if`, the union of three sets is no larger than the sum of their sizes. Three proof styles are available (induction on depth, on size, or **structural** induction on immediate subterms). Structural induction is usually the cleanest.
+
+## 3.4 Semantic styles
+
+| style | says | good for | weak at |
+|---|---|---|---|
+| **operational** | how a term steps on an abstract machine | implementations; this book's proofs | high-level reasoning about equivalence |
+| **denotational** | which mathematical object a term denotes | equations between programs, ignoring steps | needs real mathematics for recursion |
+| **axiomatic** | which logical laws hold of a program | verifying programs (Hoare logic) | does not say how to run them |
+
+Operational semantics comes in two forms. **Small-step** defines single transitions t → t′. **Big-step** defines t ⇓ v, "t evaluates to value v", in one derivation. Small-step can talk about where a computation stopped or whether it runs forever; big-step is shorter and closer to a recursive interpreter.
+
+## 3.5 Evaluation
+
+### Values and rules
+
+A **value** is a finished result: `true`, `false`, or a numeric value `0`, `succ 0`, `succ (succ 0)`, …. Each rule either **computes** something or says **where to work next** (a congruence rule).
 
 ~~~text
-if iszero(pred(succ zero)) then succ zero else pred false
-→ if iszero zero then succ zero else pred false
-→ if true then succ zero else pred false
-→ succ zero
+computation                              congruence
+if true then a else b  → a               c → c′  gives  if c then a else b → if c′ then a else b
+if false then a else b → b               t → t′  gives  succ t → succ t′
+pred 0        → 0                        t → t′  gives  pred t → pred t′
+pred (succ n) → n                        t → t′  gives  iszero t → iszero t′
+iszero 0        → true
+iszero (succ n) → false                  (n is a numeric value)
 ~~~
 
-Any term with no next step is a normal form here. A normal form that is not a value is *stuck*. The whole term pred(succ true) is stuck because succ true cannot step and is not a numeric value. To prove determinism, argue by cases on the outer constructor: a computation rule and an operand-stepping rule cannot both match, because values cannot step.
+The restriction that n be a numeric value matters: without it `pred (succ (pred 0))` could be reduced two ways. There is deliberately no rule reducing inside the branches of `if`: the guard decides first, so the untaken branch is never run.
 
-## Exam practice
+A single step is justified by a derivation tree: the computation rule at the leaf, wrapped by congruence rules. `→*` is the reflexive-transitive closure: zero or more steps.
 
-1. Classify succ(succ zero), pred false, and iszero(pred zero) as values, stuck, or able to step.
-2. Does the trace above justify assigning a type to the else branch?
-3. Why require nv to be a numeric value in the predecessor rule?
+~~~python
+def is_numeric(t):
+    return t == ZERO or (t[0] == "succ" and is_numeric(t[1]))
 
-**Answers:** 1. Value, stuck, and able to step, respectively. 2. No. Evaluation skips that branch; checking normally inspects both branches. 3. It prevents a malformed or unevaluated operand from being returned as if a numeric predecessor had been computed.
+def is_value(t):
+    return t in (TRUE, FALSE) or is_numeric(t)
+
+def step(t):
+    """One small step, or None if no rule applies."""
+    match t:
+        case ("if", ("true",), a, _): return a
+        case ("if", ("false",), _, b): return b
+        case ("if", c, a, b):
+            c2 = step(c)
+            return None if c2 is None else if_(c2, a, b)
+        case ("pred", ("zero",)): return ZERO
+        case ("pred", ("succ", n)) if is_numeric(n): return n
+        case ("iszero", ("zero",)): return TRUE
+        case ("iszero", ("succ", n)) if is_numeric(n): return FALSE
+        case (op, sub) if op in ("succ", "pred", "iszero"):
+            s = step(sub)
+            return None if s is None else (op, s)
+    return None
+
+def normalize(t):
+    while (next_t := step(t)) is not None:
+        t = next_t
+    return t
+
+assert normalize(if_(iszero(pred(succ(ZERO))), succ(ZERO), FALSE)) == succ(ZERO)
+stuck = if_(ZERO, TRUE, FALSE)
+assert step(stuck) is None and not is_value(stuck)
+~~~
+
+### Normal forms, stuck terms and the basic theorems
+
+A term is in **normal form** if no rule applies. Every value is a normal form. The converse fails: `if 0 then true else false`, `succ false` and `pred true` are normal forms that are not values. They are **stuck**, and stuck terms are our model of a run-time type error: the point where a real machine would crash or do something undefined.
+
+- **Determinacy.** If t → t′ and t → t″ then t′ = t″. Proof by induction on the derivation: for each rule that applied to give t′, no other rule can apply to the same t, or it applies to the same subterm, which is deterministic by induction.
+- **Uniqueness of normal forms** follows: determinacy leaves only one path.
+- **Termination.** Every term reaches a normal form. Every rule makes the term strictly smaller, and sizes are natural numbers, so there is no infinite chain. This proof technique (a decreasing measure) disappears as soon as the language has recursion.
+
+### Big-step and stuck states
+
+~~~text
+v ⇓ v        c ⇓ true,  a ⇓ v   gives  if c then a else b ⇓ v        t ⇓ succ n  gives  pred t ⇓ n
+~~~
+
+Big-step and small-step agree on which value results. But big-step has no rule at all for `succ true`, so it cannot tell "stuck" from "runs forever". To make errors explicit in small-step, one can add a term `wrong` and rules that produce it from every stuck shape; "never gets stuck" and "never produces wrong" are then the same theorem.
+
+## 3.6 Notes
+
+The design choice to remember: the semantics is a definition you can execute. When a language manual's prose is ambiguous, rules like these are not.
+
+### Experiments to run with your AI
+
+1. *"Add a rule `if t then a else a → a` to this evaluator. Is evaluation still deterministic? Find a counterexample or prove it."* **Predict first.** Try a guard that is stuck.
+2. *"Allow reducing inside both branches of `if` before the guard. Which theorems survive?"* Predict what changes once the language can loop.
+3. *"Write a big-step evaluator for the same language and property-test that it agrees with the small-step one on 10,000 random terms."* Predict how each reports a stuck term, and check that they agree on those too.
+
+## Exam practice and answers
+
+1. Reduce `iszero (pred (succ (succ 0)))`, naming each computation rule.
+2. Is `succ (pred 0)` a value? A normal form?
+3. Why does the rule `pred (succ n) → n` require n to be a numeric value?
+4. Why does the termination proof fail for a language with a general loop?
+
+**Answers:** 1. Inside `iszero`, `pred (succ (succ 0)) → succ 0` (pred of successor); then `iszero (succ 0) → false`. 2. Neither: it steps to `succ 0`. 3. Without it, `pred (succ (pred 0))` could both discard the `succ` and first reduce the inner `pred`, breaking determinacy. 4. Loop unfolding produces a term at least as large as before, so size no longer decreases, and no other measure can exist for a program that runs forever.
+
+**Questions to ask when reviewing an AI-written interpreter:** Which shapes make it stop without a value, and are they reported as errors or silently returned? Does it evaluate the untaken branch? Is the order of subterm evaluation the one the specification states?

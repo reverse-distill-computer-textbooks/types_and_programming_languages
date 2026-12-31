@@ -1,53 +1,92 @@
-# Book 27. Sharing imperative method tables
+# Book 27. Case study: imperative objects, revisited
 
-## Move state out of the method closures
+Chapter 18 built classes with open recursion but paid for it: the method table was rebuilt for each object, or each use of `self`. With bounded quantification available, the class can be built **once** and typed so that subclasses extend the representation. After this chapter you should be able to explain what a vtable is and why its type needs `X <: Representation`.
 
-A closure-based object is easy to explain: allocate references for its state and make one closure per method, each capturing those references. That can build the same table of method code repeatedly. A different encoding stores the mutable representation per instance and shares a class-level table whose methods take the receiver explicitly. A call becomes “look up this method in the receiver's table, then pass that receiver.”
+## Sharing one method table
 
-**Why:** Sharing puts one table of behaviors behind many independent objects. **When:** The split is useful when many objects share code or when explaining dispatch tables and instance layout. For a small library without open extension, direct closures may be clearer. This model illustrates an implementation technique, not an allocation guarantee about any compiler.
+The shape of the problem: methods need the instance state r and `self`. In Chapter 18, `class = λr. λself. {…}` closes over r, so every object needs its own method record. Flip the arguments so the table is independent of the instance:
 
-## Tie self and the representation to their actual types
-
-Use original example objects for a packet meter. Write `Rep = {packets: Ref Nat}`, and arrange for a method table to include an operation `add : Self → Nat → Unit` and an accessor. The exact self type may contain more representation fields or more methods in another class. An inherited method should be written polymorphically over an admissible representation and a compatible self/dispatch type: it needs the packet-state and operation interfaces, not a promise that every receiver is exactly a base object. Bounded abstraction expresses this requirement and preserves the more specific receiver type. Concretely, one can use separate bounded knobs: an immutable record of accessible references and a record of operations that accept that same representation.
-
-A writable cell of integers is not a subtype of a writable cell of arbitrary values. Adding an extra field `dropped: Ref Nat` can give width subtyping between the *records*, without changing the type of the existing cell `packets`. Keep this distinction separate from function parameter variance. A table specialized to the extended representation is not automatically a subtype of a table that promised to accept every base receiver. Instantiate the inherited implementation at the actual receiver type when assembling the subclass table; do not try to coerce a function that demands more state into one that promises less.
-
-## Keep late-bound and superclass calls straight
-
-Suppose `add_two` invokes `add` through self twice. An instrumented meter overrides `add` to update an audit count as well as the packet count. Using self in the inherited `add_two` then invokes the override twice. A deliberate superclass call, by contrast, chooses the base implementation while passing the same receiver with its actual compatible representation. Choosing the right table and choosing the right receiver are separate decisions.
-
-~~~python
-# Executable illustration of the allocation and dispatch model, not a static checker.
-def base_add(self, n):
-    self["packets"] += n
-
-def add_two(self):
-    self["methods"]["add"](self, 1)
-    self["methods"]["add"](self, 1)
-
-def audited_add(self, n):
-    base_add(self, n)  # explicit superclass call on the same receiver
-    self["audit"] += 1
-
-def new_meter(table):
-    return {"packets": 0, "audit": 0, "methods": table}
-
-audited = {"add": audited_add, "add_two": add_two}
-left, right = new_meter(audited), new_meter(audited)
-left["methods"]["add_two"](left)
-assert (left["packets"], left["audit"]) == (2, 2)
-assert (right["packets"], right["audit"]) == (0, 0)
-assert left["methods"] is right["methods"]
+~~~text
+class = λself: Source (Rep → Counter). λr: Rep. {get = …, inc = λ_. (self r).set (succ ((self r).get unit))}
 ~~~
 
-Do not mutate the shared table in an individual object to implement an override. Assemble the subclass table separately, then use it for that subclass's instances. No method need run while the receiver's state and table are being initialized.
+`self` is now a function from a representation to a method record. One reference cell per **class** is allocated and back-patched once; `new` only allocates fields.
 
-## Separate subclass implementation from the public object interface
+~~~python
+def counter_class(vtable):
+    def get(r): return r["x"]
+    def set_(r, v): r["x"] = v
+    def inc(r): vtable["set"](r, vtable["get"](r) + 1)     # late bound, one table
+    return {"get": get, "set": set_, "inc": inc}
 
-Two meter implementations can expose the same operations without exposing the same fields. A bounded existential is one way to package a hidden representation with its operations, enforcing that eliminating the package cannot confuse the state of one implementation with that of another. If the public interface simply wraps a table-and-state pair, clients need not manipulate the application of the inherited generics directly. These are two uses of quantification: universal abstraction for reusable class implementation, existential abstraction for a hidden implementation choice. Neither requires that subclassing, structural subtyping, and code inheritance be interchangeable.
+def make_class(cls):
+    table = {}
+    table.update(cls(table))        # back-patch: done once per class
+    return table
 
-## Exam practice
+COUNTER = make_class(counter_class)
+a, b = {"x": 0}, {"x": 10}
+COUNTER["inc"](a); COUNTER["inc"](b)
+assert (a["x"], b["x"]) == (1, 11)
+~~~
 
-1. Why does base `add_two` call the overridden `add` in the example? **Answer:** It consults the actual receiver's table for each add instead of naming base_add directly.
-2. What can be shared between instances, and what must not be shared accidentally? **Answer:** The method table can be shared; mutable per-instance fields must be independently allocated.
-3. Would passing a bare base receiver to an override that increments audit be safe? **Answer:** No. The override needs extra representation. Assemble its table for compatible receivers and hide that detail behind a public interface.
+## Why the types need a bound
+
+A subclass stores more fields, so the parent's methods must accept **any representation that extends** the parent's:
+
+~~~text
+class = λR <: CounterRep. λself: Source (R → Counter). λr: R. {…}
+~~~
+
+The bound says the methods may read `r.x`; the variable R says they must pass the whole r, extra fields included, back to `self`. Plain subtyping would fail: `self` expects the subclass representation, and a parent holding only `CounterRep` could not call it. `Source` (read-only) is used so that the table's type is covariant; `Ref` would be invariant and block subclass tables.
+
+~~~python
+def instr_class(vtable):
+    super_ = counter_class(vtable)
+    def set_(r, v):
+        r["accesses"] += 1
+        super_["set"](r, v)
+    return {**super_, "set": set_, "accesses": lambda r: r["accesses"]}
+
+INSTR = make_class(instr_class)
+obj = {"x": 0, "accesses": 0}
+INSTR["inc"](obj)
+assert (obj["x"], obj["accesses"]) == (1, 1)     # inherited inc saw the override
+~~~
+
+## Late-bound and superclass calls
+
+`vtable["set"]` reaches the final class's method; `super_["set"]` is fixed to the parent's. Note what would break it: capturing `get = vtable["get"]` while the class is being built reads the table before it is filled (`KeyError`), the same construction-order hazard as Chapter 18.
+
+## Object interface versus class implementation
+
+Clients should see `get`, `set`, `inc`, not the representation. Pair a representation with its table and hide the representation (an existential, Chapter 24):
+
+~~~python
+def new(table, r):
+    return {name: (lambda m: lambda *args: m(r, *args))(method) for name, method in table.items()}
+
+c = new(INSTR, {"x": 5, "accesses": 0})
+c["inc"]()
+assert c["get"]() == 6
+~~~
+
+This `new` builds bound methods per object for convenience; real implementations pass the object as an argument at each call instead, which is exactly the table-plus-representation above.
+
+**Exercise in the book:** this chapter is mostly one long construction, ending in an exercise that asks you to push it further. The questions below cover the ideas it tests.
+
+### Experiments to run with your AI
+
+1. *"Measure memory for a million objects with per-object method records versus a shared table."* **Predict first** the factor.
+2. *"Print the vtable layout of a C++ class and its subclass."* Predict which entries are shared.
+3. *"Type this in TypeScript with a generic `R extends CounterRep`, then remove the bound."* Predict the error.
+
+## Exam practice and answers
+
+1. What is shared per class and what per object?
+2. Why must the representation be a type variable rather than the parent's record type?
+3. Why is the table accessed through a read-only reference type?
+
+**Answers:** 1. The method table per class; the field record per object. 2. So that inherited methods pass the full subclass representation to overriding methods. 3. To keep subtyping between table types; a writable reference is invariant.
+
+**Questions to ask when reviewing AI-written object systems:** Are methods bound early or looked up late? Is anything read from the table during construction? Can a client reach the representation?

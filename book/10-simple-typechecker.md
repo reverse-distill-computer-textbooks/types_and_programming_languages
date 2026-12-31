@@ -1,75 +1,132 @@
-# Book 10. Turn simple typing rules into a checker
+# Book 10. Implementing the simply typed checker
 
-## 10.1 Store assumptions by lexical scope
+A type checker for λ→ is a recursive function with one case per typing rule. The interesting decisions are representation (contexts, types) and error reporting. After this chapter you should be able to review a checker and judge whether it implements the rules it claims.
 
-For a nameless AST, a context is a sequence of types, with index zero at the newest binder. Under `λx:Bool. λy:Nat`, context `(Nat, Bool)` makes indices 0 and 1 refer to `y` and `x`. Extending the context returns a new sequence; it must not modify the context used by a sibling subterm. The annotated lambda stores the binder's type; do not guess it during checking.
+## 10.1 Contexts
 
-## 10.2 Separate type constructors from term constructors
-
-A type is a base type or an arrow over two types. A term is a variable, literal, lambda, or application in the miniature below. Represent the two grammars independently even if they share a host representation. For example, an arrow is a type, while a lambda is a term. The code uses tuples for brevity; tagged variants or frozen records are a better way to make malformed AST nodes unrepresentable.
-
-## 10.3 Implement one case per typing rule
+With nameless terms (Chapter 6), the context is a list: index i refers to the i-th nearest binding.
 
 ~~~python
-BOOL = "Bool"
-NAT = "Nat"
+from dataclasses import dataclass
 
-def arrow(domain, codomain):
-    return ("arrow", domain, codomain)
+@dataclass(frozen=True)
+class Bool:
+    def __str__(self): return "Bool"
 
-def infer(t, ctx=()):
-    match t:
-        case ("var", i):
-            if type(i) is not int or not 0 <= i < len(ctx):
-                raise TypeError("unbound index")
-            return ctx[i]
-        case ("true",) | ("false",):
-            return BOOL
-        case ("zero",):
-            return NAT
-        case ("lam", domain, body):
-            return arrow(domain, infer(body, (domain,) + ctx))
-        case ("app", fun, arg):
-            match infer(fun, ctx):
-                case ("arrow", domain, codomain):
-                    actual = infer(arg, ctx)
-                    if actual != domain:
-                        raise TypeError(f"expected {domain}, got {actual}")
-                    return codomain
-                case _:
-                    raise TypeError("function expected")
-        case _:
-            raise TypeError("unknown term")
+@dataclass(frozen=True)
+class Arrow:
+    domain: object
+    codomain: object
+    def __str__(self):
+        left = f"({self.domain})" if isinstance(self.domain, Arrow) else str(self.domain)
+        return f"{left} → {self.codomain}"
 
-choose_first = ("lam", BOOL, ("lam", NAT, ("var", 1)))
-well_typed = ("app", ("app", choose_first, ("true",)), ("zero",))
-assert infer(well_typed) == BOOL
-assert infer(choose_first) == arrow(BOOL, arrow(NAT, BOOL))
+EMPTY = ()
 
-for bad in [
-    ("app", choose_first, ("zero",)),
-    ("app", ("true",), ("false",)),
-    ("lam", BOOL, ("var", 1)),
-    ("var", -1),
-]:
-    try:
-        infer(bad)
-    except TypeError:
-        pass
-    else:
-        raise AssertionError(f"accepted {bad}")
+def bind(ctx, name, ty):
+    return ((name, ty), *ctx)          # a new context; the old one is untouched
+
+def lookup(ctx, index):
+    if not 0 <= index < len(ctx):
+        raise TypeError(f"unbound variable index {index}")
+    return ctx[index][1]
 ~~~
 
-The snippet assumes a parser or AST constructor validated type annotations: only base types and well-formed arrow types should enter the checker. Equality is structural here. In a language with subtyping, type aliases, or inference variables, the call site may require a compatibility relation, normalization, or unification rather than equality. Adding those without specifying their rules changes which programs the checker accepts.
+A persistent (never mutated) context makes scoping automatic. A production compiler uses a hash map with an undo stack, which is faster for large scopes and is where scoping bugs tend to appear.
 
-For an implementation argument, proceed by structural induction on the input. For soundness of an application result, the recursive calls give typing derivations for the function and argument; the domain check justifies synthesizing the final application derivation. Completeness works in reverse: invert a valid typing judgment, use completeness for its premises, and show the code takes the same rule. This is **checker** soundness/completeness relative to the declarative rules; language safety still relies on evaluation and its own theorems.
+## 10.2 Terms and types
 
-**Why:** Keeping the checker close to the typing derivation gives you both clearer diagnostics and a direct correctness argument. **When:** This compact context implementation is fine for learning; use source spans for diagnostics and a persistent or stack-based environment for production workloads. Test invalid cases as well as accepted ones.
+Types get their own datatype, separate from terms; in this calculus a term can contain a type (an annotation) but a type never contains a term.
 
-## Exam practice
+~~~python
+@dataclass(frozen=True)
+class Var: index: int
+@dataclass(frozen=True)
+class Lam: name: str; ty: object; body: object
+@dataclass(frozen=True)
+class App: fn: object; arg: object
+@dataclass(frozen=True)
+class Lit: value: bool
+@dataclass(frozen=True)
+class If: cond: object; then: object; orelse: object
+~~~
 
-1. What does the checker return for `("lam", NAT, ("lam", BOOL, ("var", 1)))`?
-2. Why does a Python implementation need an explicit nonnegative index check?
-3. If a checker only checks that the function is an arrow, what bad term can it accept?
+Type equality is structural: two arrow types are equal when both parts are. Dataclass `==` does that here. It stops being enough once types have names that can be defined (Chapter 20), bound variables (Chapter 23) or computation (Chapter 29); route every comparison through one function so it can grow.
 
-**Answers:** 1. `Nat → Bool → Nat`; the older binder has type `Nat`. 2. Python tuples accept negative offsets, which have no meaning as de Bruijn indices. 3. For example, a Boolean identity applied to `zero`; its arrow domain is `Bool` but the argument is `Nat`.
+~~~python
+def same(a, b):
+    return a == b
+
+assert str(Arrow(Arrow(Bool(), Bool()), Bool())) == "(Bool → Bool) → Bool"
+~~~
+
+## 10.3 Typechecking
+
+~~~python
+class CheckError(TypeError):
+    pass
+
+def type_of(t, ctx=EMPTY):
+    match t:
+        case Var(i):
+            return lookup(ctx, i)
+        case Lam(name, ty, body):
+            return Arrow(ty, type_of(body, bind(ctx, name, ty)))
+        case App(fn, arg):
+            f, a = type_of(fn, ctx), type_of(arg, ctx)
+            if not isinstance(f, Arrow):
+                raise CheckError(f"cannot apply a value of type {f}")
+            if not same(f.domain, a):
+                raise CheckError(f"argument has type {a}, expected {f.domain}")
+            return f.codomain
+        case Lit():
+            return Bool()
+        case If(c, a, b):
+            if not same(type_of(c, ctx), Bool()):
+                raise CheckError("guard is not a Bool")
+            result, other = type_of(a, ctx), type_of(b, ctx)
+            if not same(result, other):
+                raise CheckError(f"branches have types {result} and {other}")
+            return result
+    raise CheckError(f"unknown term {t!r}")
+
+B = Bool()
+negate = Lam("b", B, If(Var(0), Lit(False), Lit(True)))
+assert type_of(negate) == Arrow(B, B)
+assert type_of(App(negate, Lit(True))) == B
+for bad, message in [(App(Lit(True), Lit(True)), "cannot apply"),
+                     (App(negate, negate), "expected Bool"),
+                     (If(Lit(True), Lit(True), negate), "branches"),
+                     (Var(0), "unbound")]:
+    try:
+        type_of(bad)
+    except TypeError as error:
+        assert message in str(error), error
+    else:
+        raise AssertionError(bad)
+~~~
+
+The last case of `type_of` matters: without it a new term form silently returns `None`.
+
+**Termination** of the checker is obvious: every recursive call is on a smaller term. **Cost** is linear in the term, apart from type comparisons; with large types, hash-consing (sharing identical types) makes comparison constant time.
+
+### Error quality
+
+The checker above reports the first error and gives no location. Real checkers attach source positions to nodes, continue after an error by assigning a special "error" type that is compatible with everything (to avoid cascades), and say which side the expectation came from. **Trade-off:** synthesizing every type bottom-up, as here, is simple; **bidirectional** checking also pushes expected types downward, which lets lambdas omit annotations where the context determines them and yields better messages.
+
+### Experiments to run with your AI
+
+1. *"Make this checker bidirectional: add `check(term, expected)` and allow unannotated lambdas in argument position."* **Predict first** which of the four bad programs gets a different message.
+2. *"Fuzz the checker: generate random terms, and for every one it accepts, evaluate it and confirm it never gets stuck."* Predict what fraction of random terms are well typed at depth 4.
+3. *"Delete the branch-equality test and let the fuzzer find the bug."* Predict how many terms it needs.
+
+## Exam practice and answers
+
+1. Why does `bind` return a new tuple?
+2. Where would you check that an annotation is meaningful, if the language had user-defined type names?
+3. Why is an "error type" useful after a failure?
+4. What goes wrong if `App` compares `f.codomain` with the argument type?
+
+**Answers:** 1. So sibling subterms cannot see each other's bindings. 2. In the `Lam` case, before extending the context, against a context of declared type names. 3. It stops one mistake from producing a chain of follow-on errors. 4. It accepts functions applied to values of their result type, which can get stuck, and rejects correct calls whenever domain and codomain differ.
+
+**Questions to ask when reviewing AI-written checkers:** Is there a fallthrough case? Which function decides type equality, and is it the only one? Do errors carry positions?

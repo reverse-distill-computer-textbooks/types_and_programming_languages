@@ -1,43 +1,110 @@
 # Book 2. Mathematical tools for language proofs
 
-**Reading companion:** Pierce, chapter 2. See also the [topic guide on judgments and induction](../chapters/01-foundations.md).
+Claims about a language are claims about infinitely many programs: "no well-typed program gets stuck". Testing cannot settle them; a few mathematical tools can. This chapter collects them. After it you should be able to read a definition by inference rules, say what a relation's closure is, and pick the right induction for a proof.
 
-## Sets, relations, and functions
+## 2.1 Sets, relations and functions
 
-A set records membership, not order or duplicate occurrences. A binary relation R from A to B is a subset of A × B. An evaluation relation can contain a pair (e, e′) exactly when one step is legal; it need not be total or deterministic. A relation is the graph of a partial function if each input has at most one output. It describes a total function on A if each input in A has exactly one output. An evaluator with a deterministic one-step relation still may not take a step from a value.
+A **set** is a collection without order or repetition. The product S × T is the set of pairs (s, t). An n-place **relation** on sets is a subset of their product: "term t has type T" is a two-place relation between terms and types, and "t steps to t′" is a two-place relation on terms.
 
-On one set, a relation is reflexive if aRa for every a, symmetric if aRb implies bRa, and transitive if aRb and bRc imply aRc. Equality is an equivalence relation because it has all three. A one-step computation relation usually lacks these properties. Its reflexive-transitive closure, written →*, represents zero or more steps; it is not generally symmetric.
+For a binary relation R from S to T:
 
-## Orders and direction
+- the **domain** is the set of s related to something;
+- R is a **partial function** if each s relates to at most one t;
+- it is a **total function** if each s relates to exactly one.
 
-A partial order is reflexive, transitive, and antisymmetric: if a ≤ b and b ≤ a, then a = b. It need not compare every pair. Sets ordered by inclusion form a partial order: {left} and {right} are incomparable. A *preorder* needs only reflexivity and transitivity; two different representations can be mutually related. A strict order is irreflexive and transitive. For proof purposes, a well-founded direction is one that cannot descend forever; the strict order on natural numbers works, but the same integer order admits 0 > −1 > −2 > ⋯.
+These words carry real content later. "Evaluation is deterministic" means the step relation is a partial function. "Every term has at most one type" means the typing relation is. A checker can be written as an ordinary function exactly when the relation it implements is one.
 
-**Why:** Getting the direction wrong can make an induction circular, even if all its inequalities are true. **When:** Specify what gets smaller, and on which domain, whenever a proof or implementation repeatedly recurses.
+A **predicate** P on S is a subset of S. P is **preserved by** R if whenever s R s′ and P(s), also P(s′). Type preservation (Chapter 8) is that sentence with P = "has type T" and R = stepping.
 
-## Sequences and contexts
+## 2.2 Ordered sets
 
-A finite sequence records positions and repetition, unlike a set. Writing Γ, x:T for environment extension is meaningful once a lookup convention is chosen: a newer binding can shadow an older binding. For example, scanning [(x, Bool), (x, Nat)] from the front makes x resolve to Bool. Keeping only a set of pairs would lose that distinction. A computation trace is also a sequence, with each adjacent pair justified by the step relation.
+A relation R on a set S is
 
-## Three induction patterns
+| property | meaning | example |
+|---|---|---|
+| reflexive | s R s | "is a subtype of" |
+| symmetric | s R t implies t R s | type equality |
+| transitive | s R t and t R u imply s R u | reachability |
+| antisymmetric | s R t and t R s imply s = t | ≤ on integers |
 
-Ordinary induction proves the base n=0 and derives P(n+1) from P(n). Strong induction can use P(m) for every smaller m. Structural induction on terms gives a hypothesis for each immediate subtree. If the theorem is about a judgment, induction on its derivation gives one hypothesis per premise derivation, not per child of the expression. A rule such as subsumption may derive a new typing for the *same* expression, so derivation height decreases even when the term does not shrink.
+A **preorder** is reflexive and transitive. Add antisymmetry and it is a **partial order**; add symmetry instead and it is an **equivalence relation**. Subtyping (Chapter 15) is a preorder but often not a partial order: two record types with the same fields in different order are each subtypes of the other without being written identically.
+
+The **reflexive closure** of R adds (s, s) for every s. The **transitive closure** adds (s, u) whenever a chain leads from s to u. Both are the *smallest* relation containing R with the property. Multi-step evaluation →* is the reflexive, transitive closure of one-step evaluation →.
 
 ~~~python
-def nodes(term):
-    if isinstance(term, str):
-        return 1
-    left, right = term
-    return 1 + nodes(left) + nodes(right)
+def reflexive_transitive_closure(elements, pairs):
+    closure = set(pairs) | {(x, x) for x in elements}
+    while True:
+        new = {(a, d) for a, b in closure for c, d in closure if b == c} - closure
+        if not new:
+            return closure
+        closure |= new
 
-assert nodes(("x", ("y", "z"))) == 5
+steps = {(3, 2), (2, 1)}
+many = reflexive_transitive_closure({1, 2, 3}, steps)
+assert (3, 1) in many and (1, 1) in many and (1, 3) not in many
 ~~~
 
-A proof that nodes always returns an odd number counts a leaf as 1. For a branching node, the sum of two odd subtree counts plus 1 is odd. This uses both independent induction hypotheses.
+A **join** of s and t is a least element above both; a **meet** is a greatest element below both. They reappear when a checker must give one type to the two branches of a conditional (Chapter 16).
 
-## Exam practice
+A preorder is **well founded** if it has no infinite descending chain. The natural numbers under < are well founded; the integers are not. Well-foundedness is how termination is proved: find a measure into a well-founded order that every step decreases.
 
-1. A relation has edges a→b and a→c, with b≠c. Is it a partial function? Is its closure reflexive?
-2. Can two different elements of a preorder be related in both directions?
-3. A typing rule preserves the term while changing its type. Which induction avoids a circular step?
+## 2.3 Sequences
 
-**Answers:** 1. No; the input has two outputs. Yes, zero steps are in the reflexive-transitive closure. 2. Yes; antisymmetry is not required. 3. Induction on the typing derivation, whose premise is shorter.
+A sequence is a finite list, written a₁, a₂, …, aₙ, with length, concatenation and the empty sequence. Typing contexts are sequences of bindings, and later rules use an overbar or ellipsis to mean "one of these for each element". A permutation of a sequence contains the same elements in another order; a proof that a context's order does not matter is a proof that typing is preserved under permutation.
+
+## 2.4 Induction
+
+### On natural numbers
+
+To prove P(n) for all n: prove P(0), and prove that P(i) implies P(i+1) (**ordinary** induction); or prove P(n) assuming P(i) for every i < n (**complete** induction). They are equally powerful; complete induction is convenient when a case depends on something more than one step smaller.
+
+### On pairs
+
+**Lexicographic** order compares first components, then second components if the first are equal. It is well founded, so you may use induction on a pair: the hypothesis is available for any pair with a smaller first component (whatever the second), or the same first and a smaller second. Proofs that substitution terminates, and subtyping algorithms, use this.
+
+~~~python
+def ackermann(m, n):
+    if m == 0:
+        return n + 1
+    if n == 0:
+        return ackermann(m - 1, 1)
+    return ackermann(m - 1, ackermann(m, n - 1))
+
+# Every recursive call is lexicographically smaller in (m, n), so it terminates,
+# even though the second argument can grow enormously.
+assert ackermann(2, 3) == 9
+~~~
+
+### On structures and derivations
+
+Most proofs in this book induct on syntax trees or on derivations, not on numbers. Both are the same idea: assume the property for the immediate parts, prove it for the whole. An inductive definition given by **inference rules** reads "if the judgments above the line hold, the one below holds":
+
+~~~text
+              n even
+ -------    ------------
+  0 even     n + 2 even
+~~~
+
+The set "even" is the *smallest* one closed under these rules, which is why nothing else is in it and why induction over derivations is valid: every member got there through a finite tree of rules. Chapter 21 shows what changes when you take the *largest* closed set instead (coinduction).
+
+## 2.5 Background reading
+
+Nothing later needs more than this. The habit worth forming now: when a definition appears, ask what its members are built from, because that is what a proof about it inducts on.
+
+### Experiments to run with your AI
+
+1. *"Here is a relation as a list of pairs. Compute its transitive closure and tell me whether it is well founded."* Predict the answer for a relation containing a cycle, and why.
+2. *"Write a recursive function whose termination needs a lexicographic measure. Add an assertion that checks the measure decreases on every call."* Predict which argument can increase.
+3. *"Give me a proof by induction that contains a subtle gap, then reveal it."* Look for an induction hypothesis applied to something that is not actually smaller.
+
+## Exam practice and answers
+
+1. Is "is an ancestor of" reflexive, transitive, antisymmetric? Is its reflexive closure a partial order?
+2. The one-step relation is deterministic. Is its reflexive-transitive closure a partial function?
+3. Why does proving P(t) for all terms by structural induction need no separate base case in the statement of the principle?
+4. A rewrite rule replaces `x * (y + z)` by `x*y + x*z`. Why is "the expression gets smaller" the wrong termination measure?
+
+**Answers:** 1. Transitive and antisymmetric (no one is their own ancestor's descendant), not reflexive; the reflexive closure is a partial order. 2. No: from s you can reach s itself and every later state, so many right-hand sides. The relation "reaches a normal form" is a partial function. 3. Terms with no subterms have a vacuous induction hypothesis, so their case is simply proved outright: the base cases are inside the principle. 4. The rule copies x, so size can grow. A measure must be chosen that decreases anyway, for instance a weighting in which a product of a sum counts for more than the two products.
+
+**Questions to ask when reviewing AI-written proofs or recursive code:** What exactly gets smaller on each recursive call? Is that order well founded? Was the property assumed for something that is not a part of the current case?

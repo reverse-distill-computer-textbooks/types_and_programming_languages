@@ -1,71 +1,159 @@
-# Book 18. Objects built from functions and private state
+# Book 18. Case study: imperative objects
 
-## What is the object mechanism buying?
+What do "object", "class", "inheritance" and `self` mean? This chapter rebuilds them from parts already studied: functions, records, references, subtyping and `fix`. Nothing new is added to the type system. After it you should be able to explain what each object-oriented mechanism buys, what it costs, and why `self` is delicate.
 
-Separate encapsulation, message dispatch, structural interfaces, and class inheritance. None logically implies the others: a closure can hide state without a class; two independently written classes can implement the same interface; sharing superclass code does not prove substitutability. **Why:** Separating the mechanisms tells you which one creates a particular coupling. **When:** Use a small capabilities interface when an otherwise unrelated client only needs one operation.
+## 18.1 What is object-oriented programming?
 
-## Objects, generators and subtyping
+Five ingredients: **multiple representations** behind one interface (dynamic dispatch); **encapsulation** of state; **subtyping** of interfaces; **inheritance** of implementation; and **open recursion** through `self`, where a method's call to another method can be redirected by a subclass.
 
-Encode an object as a record of functions closing over one hidden store. A generator allocates a fresh store on every call. Adding a reset operation yields a wider record, which can still be passed to a client that only calls read. Hiding the cell rather than returning it lets the factory change representation later.
+The first contrast is with an abstract data type (Chapter 24): an ADT has one representation and many values; two objects with the same interface may be implemented completely differently.
 
-~~~python
-def new_meter(initial):
-    state = {"count": initial}
+## 18.2 Objects
 
-    def add(n):
-        state["count"] += n
-
-    return {"read": lambda: state["count"], "add": add}
-
-first, second = new_meter(0), new_meter(10)
-first["add"](3)
-assert (first["read"](), second["read"]()) == (3, 10)
-~~~
-
-A type such as {read: Unit → Nat, add: Nat → Unit} describes method signatures, not all behavioral promises. For example, a different implementation could discard updates and satisfy those signatures while violating the expectations of a particular client.
-
-## Group fields and separate classes from instances
-
-A private record groups instance variables, making the shared representation explicit inside the implementation. A class can be modeled as a method-record generator parameterized by representation and, if required, by self. A subtype object exposes more capability through its final interface, while a subclass generator can extend the private record. In the extension, the base generator still needs access to the fields it reads. Extra fields may be hidden or exposed through methods; passing the entire writable record out to a client gives up control of its invariants.
-
-## Add methods and call a superclass explicitly
-
-To override a method, build a base record, then form an extended method record replacing selected entries. Save a reference to the base method table for explicit superclass calls. A super call selects that original implementation, while a self call selects the final object’s method. If the base implementation invokes other methods through self, those calls can still hit overrides.
-
-## Tie self only after the method set is assembled
-
-A method generator taking self is *open recursive*: the base implementation can call methods that the extension replaces. Build the final record and then wire the self reference. In a strict language the generator must not invoke self while constructing the method table; delay method bodies until the final object exists.
+An object is a record of functions that share hidden state:
 
 ~~~python
-def build_meter():
-    state = {"count": 0}
-    final = {}
+def new_counter():
+    x = [1]                                  # the hidden cell
+    return {"get": lambda: x[0],
+            "inc": lambda: x.__setitem__(0, x[0] + 1)}
 
-    def base_set(n):
-        state["count"] = n
+def inc3(c):
+    c["inc"](); c["inc"](); c["inc"]()
 
-    def bump():
-        final["set"](state["count"] + 1)  # dynamic self call
-
-    def even_set(n):
-        base_set(n if n % 2 == 0 else n + 1)  # explicit base call
-
-    final.update(read=lambda: state["count"], set=even_set, bump=bump)
-    return final
-
-meter = build_meter()
-meter["bump"]()
-assert meter["read"]() == 2
+c = new_counter()
+inc3(c)
+assert c["get"]() == 4
 ~~~
 
-If bump used base_set directly it would produce 1. If even_set invoked final["set"] to delegate, it would recursively invoke itself. These two tempting rewrites demonstrate why the distinction matters.
+Type: `Counter = {get: Unit → Nat, inc: Unit → Unit}`. The state is not part of the type, so clients cannot depend on it.
 
-## Account for allocation and dispatch costs
+## 18.3 Object generators
 
-An encoding that rebuilds every method record on every message can be correct but slow. Allocate one self cell or table per instance and initialize it once, then reuse functions and method offsets where possible. Avoid sharing the self cell across instances. Real runtimes can share immutable class tables and store one table pointer plus private data per object. The semantic encoding shows what must be preserved; it does not dictate a concrete layout.
+A function such as `newCounter : Unit → Counter` produces fresh objects with fresh state. That is a constructor.
 
-## Exam practice
+## 18.4 Subtyping
 
-1. Does a wider method record imply that its generator is a subclass? **Answer:** No. Structural compatibility says nothing about code reuse.
-2. Why is reading self during construction dangerous? **Answer:** Its final methods may not be installed; delayed method bodies allow the recursive wiring to complete first.
-3. In the example, can a caller use the result through only the read method’s interface? **Answer:** Yes, by forgetting other methods via immutable record width subtyping.
+A `ResetCounter` has `get`, `inc` and `reset`. By width subtyping `ResetCounter <: Counter`, so `inc3` accepts it unchanged. This is polymorphism without any declaration of kinship.
+
+## 18.5 Grouping instance variables
+
+Put all state in one record of references, the object's **representation** r: `{x = ref 1, backup = ref 1}`. Methods take it as a unit, which is what lets a subclass reuse them.
+
+## 18.6 Simple classes
+
+A **class** separates the method definitions from instance creation. It is a function from a representation to a method record:
+
+~~~python
+def counter_class(r):
+    return {"get": lambda: r["x"],
+            "inc": lambda: r.__setitem__("x", r["x"] + 1)}
+
+def reset_class(r):
+    parent = counter_class(r)
+    return {**parent, "reset": lambda: r.__setitem__("x", 1)}
+~~~
+
+`new ResetCounter` is `reset_class({"x": 1})`. **Inheritance** is calling the parent's class on the same representation and copying its methods.
+
+## 18.7 Adding instance variables
+
+A subclass may need more state. The parent's class is applied to the **larger** record, which works by width subtyping: the parent sees only the fields it knows.
+
+~~~python
+def backup_class(r):
+    parent = reset_class(r)
+    return {**parent,
+            "backup": lambda: r.__setitem__("saved", r["x"]),
+            "reset": lambda: r.__setitem__("x", r["saved"])}   # override
+
+o = backup_class({"x": 1, "saved": 1})
+o["inc"](); o["backup"](); o["inc"](); o["reset"]()
+assert o["get"]() == 2
+~~~
+
+## 18.8 Calling superclass methods
+
+A new method may extend the old one rather than replace it: `super` is just the parent record.
+
+~~~python
+def logged_class(r):
+    super_ = counter_class(r)
+    def inc():
+        r["log"] += 1
+        super_["inc"]()
+    return {**super_, "inc": inc}
+~~~
+
+## 18.9 Classes with self
+
+Methods often call each other. If `inc` is defined as `set(get() + 1)` and a subclass overrides `set`, `inc` should use the new one. That means the class cannot refer to "my own methods" directly; it must receive them as a parameter, **self**, and the knot is tied at instance creation with `fix`.
+
+## 18.10 Open recursion through self
+
+The class abstracts over self; `fix` is applied only when the object is built, after all overrides are in place. That **open** recursion is late binding:
+
+~~~python
+def set_counter_class(r, self_):
+    return {"get": lambda: r["x"],
+            "set": lambda v: r.__setitem__("x", v),
+            "inc": lambda: self_()["set"](self_()["get"]() + 1)}
+
+def instr_class(r, self_):
+    super_ = set_counter_class(r, self_)
+    def set_(v):
+        r["accesses"] += 1
+        super_["set"](v)
+    return {**super_, "set": set_, "accesses": lambda: r["accesses"]}
+
+def new(cls, r):
+    obj = {}
+    obj.update(cls(r, lambda: obj))
+    return obj
+
+o = new(instr_class, {"x": 0, "accesses": 0})
+o["inc"]()
+assert o["accesses"]() == 1     # the inherited inc called the overriding set
+~~~
+
+## 18.11 Open recursion and evaluation order
+
+`self` is passed as a **thunk** (`self_()`) rather than a value. In a call-by-value language `fix` applied to a function that immediately reads its argument would loop: it would need the finished object to build the object. The delay postpones the read until a method runs. It also exposes a real hazard: calling a method **during construction** may see a half-built object, the familiar virtual-call-in-constructor bug of C++ and Java.
+
+## 18.12 A more efficient implementation
+
+With thunked `fix`, the method record is rebuilt on each use of self. The fix is to allocate a **reference** to the method table first, give methods that reference, and fill it afterwards: the self pointer. `new` above does this with a mutable dictionary. For typing, the reference must be read-only (`Source`) for subclasses to be subtypes, since `Ref` is invariant (Chapter 15).
+
+A further step builds the method table **once per class** and passes the representation at each call, which is the vtable of real implementations (developed with types in Chapter 27).
+
+## 18.13 Recap
+
+| mechanism | encoded as |
+|---|---|
+| object | record of functions closing over state |
+| encapsulation | lexical scope |
+| class | function from representation (and self) to methods |
+| inheritance | reuse of the parent's record |
+| super | the parent's record |
+| late binding | self as parameter, tied by fix or a cell |
+
+## 18.14 Notes
+
+**When to use inheritance:** when subclasses must alter behavior that the parent invokes internally. **When not:** if you only need reuse, composition avoids the **fragile base class** problem: a parent that changes which methods call which silently changes subclass behavior. In the example, a parent `inc` that wrote `r["x"]` directly would make `accesses` report 0.
+
+### Experiments to run with your AI
+
+1. *"Change the parent's `inc` to assign the field directly. What happens to the instrumented counter?"* **Predict first.**
+2. *"Call an overridable method from a constructor in Java and in C++."* Predict which calls the override and what it observes.
+3. *"Rewrite these classes with composition."* Predict which behavior cannot be reproduced without the parent's cooperation.
+
+## Exam practice and answers
+
+1. Where is encapsulation enforced in this encoding?
+2. Why does passing a larger representation to the parent class type-check?
+3. Why is self delayed?
+4. What is the difference between `super.m()` and `self.m()`?
+
+**Answers:** 1. By scope: only the closures can name the state. 2. Width subtyping of records (with read and write through the same cells). 3. Under strict evaluation the fixed point would try to use the object while creating it and diverge. 4. `super` is statically the parent's method; `self` resolves to the final object's method, including overrides.
+
+**Questions to ask when reviewing AI-written class hierarchies:** Which self-calls does a subclass depend on? Is anything virtual called during construction? Would a function or composition do?

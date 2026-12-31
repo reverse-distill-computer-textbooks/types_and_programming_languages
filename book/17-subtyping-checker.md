@@ -1,87 +1,124 @@
-# Book 17. A structural subtype checker in code
+# Book 17. Implementing subtyping
 
-## Represent the syntax once
+This chapter assembles Chapter 16's algorithm into a checker for records, functions and conditionals. The work is small; the value is seeing that exactly three places change relative to Chapter 10: application, projection and the conditional.
 
-Keep the representation of types distinct from the representation of terms. Here strings name rigid base types or Top, tagged triples encode arrows, and tagged records hold field-to-type dictionaries. A Python implementation is used instead of the book’s ML. Assume well-formed finite types and unique labels; the parser or AST constructor should reject duplicate source labels before building a dictionary. Names of program variables are resolved by a separate environment.
-
-## Decide subtyping by matching constructors
+## 17.1 Syntax
 
 ~~~python
-def arrow(domain, codomain):
-    return ("arrow", domain, codomain)
+TOP = "Top"
+def arrow(a, b): return ("->", a, b)
+def record(**fields): return ("rec", tuple(sorted(fields.items())))
+# Terms: ("var", x) ("lam", x, T, body) ("app", f, a) ("record", {l: t})
+#        ("proj", t, l) ("true",) ("false",) ("if", c, a, b)
+~~~
 
-def record(**fields):
-    return ("record", fields)
+Record types store fields sorted, so permutation costs nothing: equal record types are equal values.
 
-def is_tag(t, name):
-    return isinstance(t, tuple) and t[0] == name
+## 17.2 Subtyping
 
+~~~python
 def subtype(s, t):
-    if s == t or t == "Top":
+    if s == t or t == TOP:
         return True
-    if is_tag(s, "arrow") and is_tag(t, "arrow"):
-        return subtype(t[1], s[1]) and subtype(s[2], t[2])
-    if is_tag(s, "record") and is_tag(t, "record"):
-        actual, wanted = s[1], t[1]
-        return all(k in actual and subtype(actual[k], ty)
-                   for k, ty in wanted.items())
+    match s, t:
+        case ("->", s1, s2), ("->", t1, t2):
+            return subtype(t1, s1) and subtype(s2, t2)
+        case ("rec", fs), ("rec", ft):
+            have = dict(fs)
+            return all(l in have and subtype(have[l], ty) for l, ty in ft)
     return False
-
-assert subtype(record(x="Nat", b="Bool"), record(x="Top"))
-assert not subtype(record(x="Nat"), record(x="Bool"))
-assert subtype(arrow("Top", "Nat"), arrow("Nat", "Top"))
-assert not subtype(arrow("Nat", "Top"), arrow("Top", "Nat"))
-assert not subtype(record(x="Nat"), record(missing="Nat"))
 ~~~
 
-There is no general transitivity branch, and the loop ranges over the *target* fields. Going the other way accepts too few fields and rejects some valid wide records. **Why:** Subtyping is a local comparison, so callers can assign blame at a particular field or arrow position. **When:** Use this checker only for the finite, acyclic grammar. Open types, recursive graphs, Bottom and mutable fields need different cases.
+The book's version looks up each target label in the source list, which is quadratic in the number of fields; a dictionary makes it linear. Large compilers also **cache** subtype results, because the same pairs recur.
 
-## Integrate with syntax-directed typing
-
-For this small language, a term is a tuple with a tag. Only the annotation on a lambda is supplied; the body drives the result. Application performs a subtyping check rather than an equality check. The result keeps the callee’s codomain and is not widened merely because the argument was wider than expected.
+## 17.3 Typing
 
 ~~~python
-def infer(term, env):
-    tag, *args = term
-    if tag == "var":
-        return env[args[0]]
-    if tag == "nat":
-        return "Nat"
-    if tag == "lam":
-        x, domain, body = args
-        return arrow(domain, infer(body, env | {x: domain}))
-    if tag == "app":
-        f, x = args
-        ft, xt = infer(f, env), infer(x, env)
-        if not is_tag(ft, "arrow") or not subtype(xt, ft[1]):
-            raise TypeError("argument is incompatible with the callee")
-        return ft[2]
-    if tag == "record":
-        return record(**{k: infer(v, env) for k, v in args[0].items()})
-    if tag == "field":
-        rec, label = args
-        rt = infer(rec, env)
-        if not is_tag(rt, "record") or label not in rt[1]:
-            raise TypeError("field is not available")
-        return rt[1][label]
-    raise ValueError(f"unknown tag: {tag}")
+def join(s, t):
+    if subtype(s, t): return t
+    if subtype(t, s): return s
+    match s, t:
+        case ("rec", fs), ("rec", ft):
+            a, b = dict(fs), dict(ft)
+            return record(**{l: join(a[l], b[l]) for l in a.keys() & b.keys()})
+    return TOP        # arrows would need meet (chapter 16); Top is safe, not minimal
 
-project_x = ("lam", "r", record(x="Nat"), ("field", ("var", "r"), "x"))
-wide = ("record", {"x": ("nat", 7), "extra": ("nat", 2)})
-assert infer(("app", project_x, wide), {}) == "Nat"
+def type_of(t, ctx=None):
+    ctx = ctx or {}
+    match t:
+        case ("var", x): return ctx[x]
+        case ("lam", x, ty, body):
+            return arrow(ty, type_of(body, {**ctx, x: ty}))
+        case ("app", f, a):
+            ft, at = type_of(f, ctx), type_of(a, ctx)
+            if ft[0] != "->": raise TypeError("applying a non-function")
+            if not subtype(at, ft[1]):
+                raise TypeError(f"argument {at} is not a subtype of {ft[1]}")
+            return ft[2]
+        case ("record", fields):
+            return record(**{l: type_of(v, ctx) for l, v in fields.items()})
+        case ("proj", r, label):
+            rt = type_of(r, ctx)
+            if rt[0] != "rec" or label not in dict(rt[1]):
+                raise TypeError(f"no field {label} in {rt}")
+            return dict(rt[1])[label]
+        case ("true",) | ("false",): return "Bool"
+        case ("if", c, a, b):
+            if not subtype(type_of(c, ctx), "Bool"): raise TypeError("guard")
+            return join(type_of(a, ctx), type_of(b, ctx))
 
+get_x = ("lam", "r", record(x="Bool"), ("proj", ("var", "r"), "x"))
+big = ("record", {"x": ("true",), "y": ("false",)})
+assert type_of(("app", get_x, big)) == "Bool"
+mixed = ("if", ("true",), big, ("record", {"x": ("false",), "z": ("true",)}))
+assert type_of(mixed) == record(x="Bool")
 try:
-    infer(("app", project_x, ("record", {"y": ("nat", 7)})), {})
-except TypeError:
-    pass
+    type_of(("proj", mixed, "y"))
+except TypeError as error:
+    assert "no field y" in str(error)
 else:
-    raise AssertionError("checker accepted a missing required field")
+    raise AssertionError("y should be gone")
 ~~~
 
-Run the two blocks together. This is a type checker, not an evaluator. A production checker should preserve each AST node’s source span, distinguish unknown variables from subtype errors, and return a comparison path such as “argument → record field x” rather than a generic exception.
+The last test shows subsumption's price: after the join, field `y` is statically gone even though the branch that runs has it.
 
-## Exam practice
+### Where this differs from a production checker
 
-1. Modify the checker to accept width but not depth. **Answer:** Replace recursive field comparison with exact equality in the target-field loop.
-2. Why does checking the number of fields fail even on immutable records? **Answer:** Equal cardinality is neither necessary nor sufficient for matching labels.
-3. What is inferred for the identity lambda annotated with Top? **Answer:** Top → Top; it cannot recover the argument’s more precise type without polymorphism.
+- **Messages:** "not a subtype" for two large records is useless. Return the **path** of the first failing component.
+- **Coercions:** to compile with coercion semantics, `subtype` returns a conversion function instead of a boolean.
+
+~~~python
+def coerce(s, t):
+    """A function converting an s value into a t value, for records represented as dicts."""
+    if s == t: return lambda v: v
+    if t == TOP: return lambda v: v
+    match s, t:
+        case ("rec", fs), ("rec", ft):
+            have = dict(fs)
+            parts = {l: coerce(have[l], ty) for l, ty in ft}
+            return lambda v: {l: f(v[l]) for l, f in parts.items()}
+        case ("->", s1, s2), ("->", t1, t2):
+            arg, res = coerce(t1, s1), coerce(s2, t2)
+            return lambda f: (lambda x: res(f(arg(x))))
+
+narrow = coerce(record(x="Bool", y="Bool"), record(x="Bool"))
+assert narrow({"x": True, "y": False}) == {"x": True}
+~~~
+
+The function case shows contravariance as code: convert the argument **inward**, the result outward.
+
+### Experiments to run with your AI
+
+1. *"Make `subtype` return the failing field path, e.g. `.addr.zip`."* **Predict first** how the arrow case should describe a parameter failure.
+2. *"Benchmark this subtype check on records with 500 fields, with and without the dictionary."* Predict the ratio.
+3. *"Wrap a function in `coerce` 10,000 times and call it."* Predict what fails: this is a real cost of coercion semantics.
+
+## Exam practice and answers
+
+1. Which three typing cases differ from the simply typed checker?
+2. Why is returning `Top` for the join of two arrows safe but incomplete?
+3. Why does `coerce` for functions convert the argument from t1 to s1?
+
+**Answers:** 1. Application (subtype instead of equality), projection (new with records) and the conditional (join). 2. Top is a common supertype, so no unsafe use is permitted, but a smaller arrow exists and programs calling the result are rejected. 3. The caller supplies a t1; the wrapped function expects an s1.
+
+**Questions to ask when reviewing AI-written subtyping code:** Is equality used anywhere subtyping is required, or the reverse? Are the arguments to `subtype` in the right order? What type does the conditional report?

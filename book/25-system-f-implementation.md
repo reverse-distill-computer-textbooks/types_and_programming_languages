@@ -1,54 +1,139 @@
-# Book 25. Implementing explicit System F
+# Book 25. Implementing System F
 
-An explicitly typed System F checker is small enough to build by hand. The difficult part is preserving meaning as types and terms cross binders, not guessing polymorphic types from unannotated code.
+A System F checker must manage **two** kinds of binders: term variables and type variables, and types now contain binders of their own. This chapter extends Chapter 7's machinery. The complete [module](../examples/systemf.py) keeps the two index spaces separate. After it you should be able to review shifting and substitution on types and spot the usual mistakes.
 
-## Number the type binders
+## 25.1 Nameless representation of types
 
-In this note, use separate de Bruijn namespaces: term indices count only lambda binders, and type indices count only universal-type and type-abstraction binders. For example, in `∀.∀. 1 → 0`, the domain refers to the outer type and the codomain to the inner one. At the term level, `Λ. λ:0. 0` uses a type index in the lambda annotation and a term index in its body. These are different zeros.
-
-**Why:** Alpha-equivalent types become structurally equal with no fresh-name search. **When:** Prefer separate namespaces in a teaching implementation; a single mixed context also works, but its index operations must account for both binder kinds. Keep names or source locations separately for diagnostics.
-
-## Lift and substitute through binders
-
-A type shift by d increments indices at or beyond a cutoff c. Entering a universal increments c, so a local variable stays local. To instantiate a quantified body, lift the argument before inserting it, lift it again as needed under nested binders, and lower the result when the quantifier is removed. For example, in a context where the free type A is index 0, instantiating `∀X.∀Y. X → Y` with A yields `∀Y. A → Y`, represented as `∀. 1 → 0`, not `∀. 0 → 0`.
-
-Type substitution in a term visits lambda annotations and explicit type arguments as well as subterms. A lambda does not increase type depth; a type abstraction does. Conversely, substituting an open term beneath a type abstraction must lift its free **type** references even if no new term lambda intervenes. Using one generic «increment at every binder» walk with separate namespaces is a capture bug.
-
-## Represent syntax without erasing it too early
-
-Represent types with `TVar(index)`, `Arrow(from, to)`, and `All(body)`. Represent terms with `Var(index)`, `Lam(type, body)`, `App(fn, arg)`, `TyLam(body)`, and `TyApp(term, type)`. Term lambda annotations remain available until checking is done. Keep a type-context depth for scope checking and a nearest-first term context storing previously checked types.
-
-When checking inside a `TyLam`, shift the type of each inherited term-context entry by one. For example, in `ΛA. λx:A. ΛB. x`, the type of x under B is A, now represented by 1. Forgetting to rebase that stored type would give x the wrong type B.
-
-## Evaluate only the redex your language promises
-
-With weak call-by-value, evaluate a term application's operator, then its operand; contract an application of a lambda to a value using capture-avoiding term substitution. A type application evaluates its operator to a type abstraction and substitutes the given type into the body. Type arguments do not execute. Lambdas and type abstractions are values; do not evaluate under either in this evaluator.
+Type variables become indices counting enclosing `∀` (and `λX.`) binders:
 
 ~~~text
-(ΛA. λx:A. x)[Bool] true
-→ (λx:Bool. x) true
-→ true
+∀X. X → X            ∀. 0 → 0
+∀X. ∀Y. X → Y        ∀. ∀. 1 → 0
 ~~~
 
-An erasing compiler can drop types after checking. If extending the language with effects or nontermination, specify whether type abstractions delay computation and verify that the chosen erasure preserves the observable behavior; dropping a binder is not by itself an evaluation-order proof.
+~~~python
+from dataclasses import dataclass
 
-## Synthesize types from explicit syntax
+@dataclass(frozen=True)
+class TVar: index: int
+@dataclass(frozen=True)
+class Arrow: domain: object; codomain: object
+@dataclass(frozen=True)
+class All: body: object
 
-~~~text
-synth(Γ, Λ.body)   = All(synth(lift_types(Γ), body))
-synth(Γ, r [U])    = instantiate(body, U) if synth(Γ, r) = All(body)
-synth(Γ, λ:A.body) = Arrow(A, synth(Γ extended with A, body))
-synth(Γ, r s)      = B if synth(Γ, r) = Arrow(A, B) and synth(Γ, s) = A
+assert All(Arrow(TVar(0), TVar(0))) == All(Arrow(TVar(0), TVar(0)))
 ~~~
 
-The pseudocode omits index bounds and well-formedness checks: reject free indices, and verify every annotation and supplied type in the current type context. In ordinary System F there is no subtyping, so canonical nameless syntax permits structural equality. Applications do not insert missing type abstractions or applications. Decidability of this annotated checker says nothing about inference for erased System F.
+Alpha-equivalent types are now equal values. The book's single context holds both term and type bindings; the module (and code here) uses two index spaces, so passing a `λX.` never renumbers term variables.
 
-## Try the checker and evaluator
+## 25.2 Type shifting and substitution
 
-Run `python examples/systemf.py` from the repository root. The [Python implementation](../examples/systemf.py) represents both kinds of indices separately and fuses substitution with removal of the bound slot. The public evaluator checks a closed term first, then takes call-by-value steps. Direct tests of the substitution helpers additionally exercise open fragments: the replacement can cross both kinds of binder while its own binders remain local. Checks include impredicative instantiation, reduction of term and type applications, and rejection of ill-typed input. The module builds syntax trees directly; it does not parse source, reduce under binders, infer missing annotations, or implement bounded subtyping.
+One traversal, parameterized by what to do at a variable:
 
-## Exam practice
+~~~python
+def map_type(t, on_var, depth=0):
+    match t:
+        case TVar(k): return on_var(k, depth)
+        case Arrow(a, b): return Arrow(map_type(a, on_var, depth), map_type(b, on_var, depth))
+        case All(body): return All(map_type(body, on_var, depth + 1))
 
-1. Encode the type of `ΛA. λx:A. ΛB. x`. **Answer:** `∀. 0 → (∀. 1)`; the result of the inner abstraction still refers to A.
-2. Should an application of a polymorphic identity to a boolean without a type argument typecheck? **Answer:** Not in this explicit syntax; the operator synthesizes an All, not an Arrow. Supply `[Bool]`.
-3. Which cutoff moves under a term lambda? **Answer:** Its term cutoff moves. Its type cutoff does not; types appearing in the annotation must still be traversed for type substitution.
+def shift(t, by):
+    return map_type(t, lambda k, d: TVar(k + by if k >= d else k))
+
+def instantiate(body, argument):
+    """[0 -> argument] body, removing the binder."""
+    def on_var(k, depth):
+        if k == depth: return shift(argument, depth)
+        return TVar(k - 1 if k > depth else k)
+    return map_type(body, on_var)
+
+# (forall Y. X -> Y)[X := a free variable Z]  must not capture Z.
+body = All(Arrow(TVar(1), TVar(0)))
+assert instantiate(body, TVar(0)) == All(Arrow(TVar(1), TVar(0)))
+~~~
+
+## 25.3 Terms
+
+~~~python
+@dataclass(frozen=True)
+class Var: index: int
+@dataclass(frozen=True)
+class Lam: ty: object; body: object
+@dataclass(frozen=True)
+class App: fn: object; arg: object
+@dataclass(frozen=True)
+class TyLam: body: object
+@dataclass(frozen=True)
+class TyApp: fn: object; ty: object
+~~~
+
+Types occur inside terms (annotations and type arguments), so substituting a type must visit the terms too. Keep type annotations in the syntax until after checking; erase for execution only if you keep the suspension (Chapter 23).
+
+## 25.4 Evaluation
+
+The new rules: `(λX. t) [T]` substitutes T through t's annotations; `t [T]` steps t first. Term beta substitutes a value, and as that value moves under `TyLam` binders its type indices must be shifted as well as its term indices. That two-dimensional shifting is where implementations break; the module's `term_beta` does both.
+
+## 25.5 Typing
+
+~~~python
+def synth(t, ctx=(), types=0):
+    """ctx[i] is the type of term variable i; `types` counts type binders in scope."""
+    match t:
+        case Var(i):
+            return ctx[i]
+        case Lam(ty, body):
+            check_scope(ty, types)
+            return Arrow(ty, synth(body, (ty, *ctx), types))
+        case App(f, a):
+            ft = synth(f, ctx, types)
+            if not isinstance(ft, Arrow): raise TypeError("not a function")
+            if synth(a, ctx, types) != ft.domain: raise TypeError("argument mismatch")
+            return ft.codomain
+        case TyLam(body):
+            lifted = tuple(shift(ty, 1) for ty in ctx)      # one more binder around them
+            return All(synth(body, lifted, types + 1))
+        case TyApp(f, ty):
+            check_scope(ty, types)
+            ft = synth(f, ctx, types)
+            if not isinstance(ft, All): raise TypeError("not polymorphic")
+            return instantiate(ft.body, ty)
+
+def check_scope(ty, types):
+    def on_var(k, depth):
+        if k >= types + depth: raise TypeError("unbound type variable")
+        return TVar(k)
+    map_type(ty, on_var)
+
+identity = TyLam(Lam(TVar(0), Var(0)))
+id_type = All(Arrow(TVar(0), TVar(0)))
+assert synth(identity) == id_type
+assert synth(App(TyApp(identity, id_type), identity)) == id_type
+# x keeps its type when we pass under an inner type binder.
+assert synth(TyLam(Lam(TVar(0), TyLam(Var(0))))) == All(Arrow(TVar(0), All(TVar(1))))
+~~~
+
+The `lifted` line is the one most often forgotten: without it, the last assertion reports the inner variable.
+
+### Run the full module
+
+~~~sh
+python examples/systemf.py
+~~~
+
+It adds the evaluator and tests rejection cases with their messages.
+
+### Experiments to run with your AI
+
+1. *"Delete the context shift in `TyLam` and find a term that is now wrongly accepted."* **Predict first** its type.
+2. *"Replace indices by names and reproduce a capture bug in type substitution."* Predict the smallest example.
+3. *"Add existential pack and open to this checker."* Predict which shift the escape check needs.
+
+## Exam practice and answers
+
+1. Write `∀X. (∀Y. Y → X) → X` with indices.
+2. Why are free type indices lowered in `instantiate`?
+3. Why does `TyLam` shift the context?
+
+**Answers:** 1. `∀. (∀. 0 → 1) → 0`. 2. The binder being eliminated disappears, so everything outside it is one level closer. 3. The types in the context were written outside the new binder; without shifting, their free indices would now refer to it.
+
+**Questions to ask when reviewing AI-written polymorphic checkers:** Are type and term indices mixed? Is the argument of a type application checked for scope? Do equality checks ignore binder names?

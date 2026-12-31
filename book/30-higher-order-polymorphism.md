@@ -1,44 +1,119 @@
-# Book 30. System F with type operators
+# Book 30. Higher-order polymorphism: Fω
 
-## What Fω adds
+Combine System F's "for all types" with Chapter 29's type operators and you can quantify over **operators**: write code generic in `F :: * → *`. The system is **Fω**. After this chapter you should be able to read its rules, state why it is still safe and terminating, and place it relative to dependent types.
 
-System F quantifies over types of kind ★. Fω also permits quantification over variables of higher kind, such as F :: ★ ⇒ ★, and lets types contain type-level lambda expressions and applications. It still distinguishes three things: an ordinary term, a type expression classifying terms, and a kind classifying type expressions. Only a type of kind ★ can classify an ordinary term. In particular, F itself cannot type a term when F :: ★ ⇒ ★, but F Bool can.
-
-Do not confuse these binders: λx:T.t binds a term variable; ΛX::K.t binds a type variable in a term; λX::K.T computes at the type level; ∀X::K.T forms a polymorphic type. In typing t[U], a checker first establishes that t has a universal type and that U has the declared kind, then substitutes U in the result type. A universal type itself has kind ★ when its body has kind ★, regardless of the quantified variable's kind.
-
-**Why:** This lets one interface work for an entire type constructor. **When:** Use higher-kinded abstraction if a design must be generic over List, Option, or other families and preserve the choice of family in input and output. Use plain System F-style generics if abstracting over element types is enough.
-
-## Example: reuse a constructor without assuming its implementation
-
-The following explicitly typed example is pseudocode in Fω extended with Bool and products. It is a lifting combinator: the caller supplies the operation that puts elements into F, so the generic code never needs an implementation-specific constructor.
+## 30.1 Definitions
 
 ~~~text
-liftBoth =
-  ΛF::(★ ⇒ ★). ΛA::★. ΛB::★.
-  λlift:(∀X::★. X → F X). λa:A. λb:B.
-    (lift[A] a, lift[B] b)
+terms: x | λx:T. t | t t | λX::K. t | t [T]
+types: X | T → T | ∀X::K. T | λX::K. T | T T
+kinds: * | K → K
 
-liftBoth :
-  ∀F::(★ ⇒ ★). ∀A::★. ∀B::★.
-    (∀X::★. X → F X) → A → B → (F A × F B)
+(λX::K. t) [T] → [X ↦ T] t
+Γ ⊢ t : ∀X::K. T2     T :: K     gives    t [T] : [X ↦ T] T2
 ~~~
 
-Instantiating F with List and lift with the polymorphic singleton operation produces a pair of singleton lists. Instantiating with an option constructor and lift with Some produces a pair of present options. Replacing F with Bool is ill-kinded, and removing lift leaves no general way to manufacture a terminating value of F A from an A alone. A kind does not promise any methods or values.
+Plus the equivalence rule of Chapter 29.
 
-## Equality, safety, and what a checker decides
+## 30.2 Example
 
-Type-level computation means checking cannot rely only on textual sameness. Under beta conversion, (λX::★. X → X) Bool and Bool → Bool can type the same term. In the standard pure calculus, type-level reduction has normal forms and is confluent, so a checker can compare normalized types up to renaming of bound variables. This statement uses beta conversion; if a presentation also uses eta, its equality procedure must account for eta as well. A reducible type expression need not be expanded at every occurrence: implementations often first expose the outer constructor, then compare subexpressions as demanded.
+Existential pairs with a swappable representation of the pair type itself:
 
-Kinding is preserved by well-kinded type substitution. This is needed when a type application steps via (ΛX::K.t)[U] → t[X := U]. A type-conversion rule lets typing respect type equality, whereas dynamic stepping changes a term. Explicitly annotated checking is not a claim that the same types can always be inferred from erased terms.
+~~~text
+PairSig = {∃Pair :: * → * → *,
+            {pair : ∀X. ∀Y. X → Y → Pair X Y,
+             fst  : ∀X. ∀Y. Pair X Y → X,
+             snd  : ∀X. ∀Y. Pair X Y → Y}}
+~~~
 
-## Smaller systems and a dependent-type boundary
+The hidden thing is not a type but a type **operator**: the client knows `Pair Nat Bool` exists, not how it is built. That is an abstract generic data type, such as a map whose implementation is private.
 
-If quantified arguments are restricted to ★ and general operator abstraction and application are absent, the familiar System F core remains. You can instead keep particular constructor operators but restrict higher-kinded quantification for simpler elaboration. Fω-style kinds allow a type expression to depend on a *type parameter*, not an arbitrary runtime term. A signature Vec n whose length is a value-level natural n requires additional machinery, such as dependent types or a separate static index language. Using a particular type to encode each length is not the same as allowing arbitrary terms in types.
+~~~python
+def pairs_as_tuples():
+    return {"pair": lambda x, y: (x, y), "fst": lambda p: p[0], "snd": lambda p: p[1]}
 
-## Exam practice
+def pairs_as_closures():
+    return {"pair": lambda x, y: lambda pick: pick(x, y),
+            "fst": lambda p: p(lambda a, _: a), "snd": lambda p: p(lambda _, b: b)}
 
-1. Why is ∀F::(★ ⇒ ★). F not a well-formed proper type?
-2. Normalize (λF::(★ ⇒ ★). F Bool) (λX::★. X → X).
-3. Why isn't a term-level type application the same operation as applying a type operator?
+def client(P):
+    p = P["pair"](1, True)
+    return P["snd"](p), P["fst"](p)
 
-**Answers:** 1. The body F has arrow kind, but a universal term type requires a body of kind ★. 2. First apply the outer operator to obtain (λX::★. X → X) Bool, then Bool → Bool. 3. The former specializes a term and substitutes its type argument into that term; the latter computes a type expression and does not produce a runtime value.
+assert client(pairs_as_tuples()) == client(pairs_as_closures()) == (True, 1)
+~~~
+
+## 30.3 Properties
+
+The proofs have a new difficulty: types are only equal **up to equivalence**, so inversion cannot read a type's shape off directly. The method: orient equivalence as **parallel reduction**, show it is **confluent** (two reduction sequences can be joined), and conclude that equivalent types have a common reduct. Then, for example, two arrow types can be equivalent only if their parts are.
+
+### Preservation
+
+If `Γ ⊢ t : T` and `t → t′` then `Γ ⊢ t′ : T`. Needs term and type substitution lemmas, and the arrow and ∀ inversion facts above.
+
+### Progress
+
+A closed well-typed term is a value or steps. Canonical forms: a value of a type equivalent to an arrow is a term abstraction; equivalent to a ∀, a type abstraction.
+
+### Kinding
+
+`Γ ⊢ t : T` implies `Γ ⊢ T :: *`: terms only ever have proper types. The type level is safe and strongly normalizing, so checking is **decidable** (with annotations). Terms are also strongly normalizing without `fix`.
+
+~~~python
+def whnf(t):
+    """Reduce only until the outer constructor is exposed."""
+    while t[0] == "tapp":
+        f = whnf(t[1])
+        if f[0] != "tlam":
+            return ("tapp", f, t[2])
+        t = subst_ty(f[2], f[1], t[2])
+    return t
+
+def subst_ty(t, x, s):
+    match t:
+        case ("tvar", y): return s if y == x else t
+        case ("tlam", y, body): return t if y == x else ("tlam", y, subst_ty(body, x, s))
+        case ("tapp" | "->", a, b): return (t[0], subst_ty(a, x, s), subst_ty(b, x, s))
+
+arrow_of = ("tlam", "X", ("->", ("tvar", "X"), ("tvar", "X")))
+assert whnf(("tapp", arrow_of, ("tvar", "Nat"))) == ("->", ("tvar", "Nat"), ("tvar", "Nat"))
+~~~
+
+Real checkers do this: expose the head, compare, recurse, instead of fully normalizing.
+
+## 30.4 Fragments of Fω
+
+| system | kinds allowed for quantified variables |
+|---|---|
+| F1 = λ→ | none |
+| F2 = System F | `*` |
+| F3 | `*` and operators `* → … → *` |
+| Fω | any |
+
+Most practical programs need no more than F3.
+
+## 30.5 Going further: dependent types
+
+The abstractions so far: terms on terms (λ→), terms on types (F), types on types (ω). The missing corner is **types depending on terms**: `Vector n`, the type of vectors of length n.
+
+~~~text
+append : ∀n m. Vector n → Vector m → Vector (n + m)
+~~~
+
+Now checking equality of types requires evaluating **programs**, so the term language must terminate for checking to be decidable. That is the trade: much stronger specifications (and, via Curry–Howard, proofs) against annotation and proof effort. Lean, Agda, Idris and Coq live here; TypeScript's literal types and C++ non-type template parameters are small slices.
+
+### Experiments to run with your AI
+
+1. *"Write `append` with length in the type in Lean."* **Predict first** whether `n + m` or `m + n` needs a proof.
+2. *"Express the Pair signature as a Rust trait with a generic associated type."* Predict how much is hidden.
+3. *"Make `whnf` loop by feeding it an ill-kinded term."* Predict the term.
+
+## Exam practice and answers
+
+1. What does Fω add to F?
+2. Why is confluence needed in the safety proof?
+3. Why must terms terminate in a dependently typed checker?
+
+**Answers:** 1. Type operators, application at the type level, and quantification over any kind. 2. To invert type equivalence: to know equivalent arrows have equivalent parts. 3. Checking types may require evaluating terms; nontermination would make checking undecidable.
+
+**Questions to ask when reviewing advanced generic code:** Which fragment does it really need? Are errors understandable to users of the API? Is a run-time check simpler than the type-level encoding?

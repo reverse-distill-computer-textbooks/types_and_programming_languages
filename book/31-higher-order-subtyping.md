@@ -1,48 +1,80 @@
-# Book 31. Subtyping at higher kinds
+# Book 31. Higher-order subtyping
 
-## Motivation: preserve an interface across a family of types
+Chapter 26 bounded type variables; Chapter 30 quantified over operators. Objects typed with operators (Chapter 32) need both: subtyping **between operators**, so that a variable can be bounded by an interface **shape**. The system is **F<:ω**. After this chapter you should be able to compare two operators and apply the result.
 
-Ordinary subtyping compares types such as records. Higher-order subtyping also compares constructors. In a pure structural record calculus with immutable fields, let Rich = λX::★.{get:X, tag:Bool} and Plain = λX::★.{get:X}. For every well-formed X, Rich X has the field expected by Plain X, plus an extra field. A higher-order bound can express the relationship once, rather than insist on spelling out separate comparisons at Bool, Nat, and every other element type. It also lets a client keep the precise abstract family F for results while using a known interface for observations.
+## 31.1 Intuitions
 
-**Why:** One bound on a constructor transfers across consistently indexed instantiations. **When:** Use it to model interfaces for an entire family, particularly when types must preserve class or object-family identity. If you only need one element type, a proper-type bound is simpler. If you only need higher-kinded equality and no substitutability constraints, Fω is enough.
-
-## A small rule set to reason with
-
-Read Fω<: as a calculus combining Fω's type operators and kinding with bounded quantification and subtyping. The following fragment illustrates the idea, not every rule or variant of the full calculus. Compare type operators of the same kind. When comparing two abstraction bodies, extend the context with the same fresh type variable of the domain kind. At kind ★ the body comparison may use ordinary record width, depth for immutable fields, and function domain contravariance.
+An object interface can be written as an operator on the hidden representation:
 
 ~~~text
-Δ, X::K ⊢ S <: T :: J
------------------------------------------------
-Δ ⊢ (λX::K.S) <: (λX::K.T) :: (K ⇒ J)
-
-Δ ⊢ F <: G :: (K ⇒ J)      Δ ⊢ U :: K
---------------------------------------
-Δ ⊢ F U <: G U :: J
+Counter      = λR. {get: R → Nat, inc: R → R}
+ResetCounter = λR. {get: R → Nat, inc: R → R, reset: R → R}
 ~~~
 
-The second rule uses the *same argument*. It is not the rule that from U <: V one may infer F U <: F V. For example, choose F = λX::★. X → Bool: this constructor reverses its input order in the ordinary function subtype relation. Under a mutable-field type even the corresponding covariance of immutable record fields may fail. Read off variance from the operations the constructor exposes, not just from its kind.
+`ResetCounter` should be a "subtype" of `Counter` although neither is a proper type. Define it **pointwise**: `S <: T` for operators if `S X <: T X` for every X.
 
-Bounds can themselves have arrow kind. A context entry F <: Plain at ★ ⇒ ★ authorizes promoting F to its declared upper bound when checking a relation such as F Bool <: {get:Bool}. F Bool isn't definitionally *equal* to Plain Bool: it might have extra fields. Some presentations use a greatest bound at every kind; at arrow kind the pointwise greatest operator can be represented by a lambda whose result is the greatest bound at the result kind. It is not well-kinded to use the proper-type Top as an operator.
+~~~python
+def counter(rep):
+    return {"get": (rep, "Nat"), "inc": (rep, rep)}
 
-## Metatheory and implementation cautions
+def reset_counter(rep):
+    return {**counter(rep), "reset": (rep, rep)}
 
-A useful separation is (1) kind-check the types and operands; (2) reduce type-level redexes as needed to expose their heads; (3) compare constructors or consult bounds; and (4) apply the rules for the resulting proper types. One example:
+def sub_record(s, t):
+    return all(label in s and s[label] == t[label] for label in t)
+
+assert all(sub_record(reset_counter(r), counter(r)) for r in ["Nat", "Bool", "X"])
+assert not sub_record(counter("Nat"), reset_counter("Nat"))
+~~~
+
+Testing three representations is not a proof; the rule below checks once with an **unknown** X.
+
+## 31.2 Definitions
 
 ~~~text
-F <: Plain                         context assumption
-F Bool <: Plain Bool               same-argument application
-Plain Bool = {get:Bool}            type-level beta conversion
-F Bool <: {get:Bool}                subtype up to conversion
+Γ, X::K1 ⊢ S2 <: T2            gives   λX::K1. S2 <: λX::K1. T2
+Γ ⊢ F <: G                     gives   F U <: G U
+S ≡ T                          gives   S <: T
+X<:T ∈ Γ                       gives   X <: T
 ~~~
 
-A second comparison begins with Rich and Plain as lambdas, reduces their bodies at a common fresh X, and discharges record width inside the binder. The essential substitution invariant is that substituting the same well-kinded argument into both sides of a judgment preserves the relevant relationship. Term preservation also has to account for using a value at a known supertype; replacing definitional equality with arbitrary subtyping would erase the direction of this argument.
+Note the second: application is monotone in the **operator**, not in the argument. From `F <: G` you may conclude `F U <: G U`, but from `S <: T` you may **not** conclude `F S <: F T`: F might use its argument contravariantly (`λX. X → Nat`). Tracking variance of operators (**polarity**) would allow it; this system does not.
 
-Declarative rules with transitivity explain what relationships mean, but they do not give a terminating algorithm by themselves. A rule that guesses an intermediate type to prove transitivity can search forever. Be explicit about which quantified subtyping is supported by any algorithm or decidability statement. In particular, a language containing Full F<: as an unrestricted fragment inherits its undecidability; a terminating checker for a restricted variant is not a general decision procedure for that language.
+A bound may now be an operator: `λF <: Counter. …`. `Top[K]` is the maximal element at each kind, defined pointwise.
 
-## Exam practice
+## 31.3 Properties
 
-1. Derive Rich Nat <: {get:Nat} using the rules above.
-2. Given Dog <: Animal and F X = X → Bool, which of F Dog and F Animal is the subtype?
-3. If F <: Plain at constructor kind, can a client assume that F Nat has a tag field?
+The system combines the difficulties of both parents: subtyping must work **up to type equivalence**. The algorithm normalizes types (kinding guarantees termination), then applies syntax-directed rules; when the left side is a variable applied to arguments, `X U`, it **promotes** the head to its bound, normalizes `bound U`, and continues.
 
-**Answers:** 1. In a fresh X context, record width gives {get:X, tag:Bool} <: {get:X}; lift through λ, apply to Nat on both sides, and reduce the applications. 2. F Animal <: F Dog by contravariance. 3. No. The bound only guarantees get; a subtype might have tag but need not have it.
+~~~python
+def promote(t, bounds):
+    """t is ("app", head_variable, argument); replace the head by its bound and reduce."""
+    _, head, arg = t
+    return bounds[head](arg)          # an operator bound is modeled as a Python function
+
+bounds = {"F": reset_counter}
+record = promote(("app", "F", "Nat"), bounds)
+assert sub_record(record, counter("Nat"))
+~~~
+
+Safety holds. Using the kernel quantifier rule, subtyping and typing are decidable; with the full rule they are not, for the reason of Chapter 28.
+
+## 31.4 Notes
+
+The system was studied mainly to give encodings of objects precise types. **When the idea surfaces in practice:** "F-bounded" or higher-kinded bounds in Scala and some TypeScript patterns. **Caution:** check variance by hand; assuming operators are covariant is the common unsoundness.
+
+### Experiments to run with your AI
+
+1. *"Give an operator that is contravariant, one covariant and one invariant in its argument, in TypeScript."* **Predict first** which `strictFunctionTypes` affects.
+2. *"Declare `interface Box<in out T>` in TypeScript and try each assignment."* Predict the results.
+3. *"In Scala, bound a higher-kinded parameter by an interface operator."* Predict the error when a method is missing.
+
+## Exam practice and answers
+
+1. Is `λX. {a: X, b: X} <: λX. {a: X}`?
+2. Given `S <: T`, is `F S <: F T` for every F?
+3. What does promotion do with `X Nat` when `X <: λY. {v: Y}`?
+
+**Answers:** 1. Yes: pointwise width subtyping. 2. No: consider `F = λX. X → Nat`, which reverses the direction. 3. Replace X by the bound, giving `(λY. {v: Y}) Nat`, which reduces to `{v: Nat}`.
+
+**Questions to ask when reviewing code that relates generic containers:** What is the variance of each parameter? Is mutability making it invariant? Is a cast hiding a variance error?

@@ -21,6 +21,14 @@ Original university-level revision materials on programming language theory, ins
 11. [Bounds, kinds and type-level functions](chapters/11-type-level.md)
 12. [Supplement: modern type systems in practice](chapters/12-modern.md)
 
+## Original textbook beside the notes
+
+With your own copy of the book, the local reader has a **Show original** button that opens the matching page and follows the section you are reading. Put (or link) `TAPL_1st_Ed_2002.pdf` in `textbooks/`, which git ignores, and serve the repository over HTTP. No book file is part of this repository. After changing a note's `##` headings, run `uv run scripts/build_textbook_map.py`; a heading that starts with a section number (`## 13.4 …`) opens that section.
+
+## The 32 book notes
+
+Written for a student taking a course with the book: each section number follows the book, the emphasis is on why a feature exists and when to use it, and every chapter ends with experiments to run with an AI assistant and exam practice with answers. The notes were written by AI and are not yet human reviewed. Run their Python examples with `uv run scripts/check_examples.py`.
+
 ## Study workflow
 
 Work through foundations, evaluation and binding first; then simple type checking and the safety argument. Implement small extensions and test both accepted and rejected terms. Review later material on variance, inference, polymorphism and kinds. Code fences are independent illustrations (Python 3.10+, stable Rust, OCaml, Haskell and TypeScript where labeled). They are not all standalone executable programs; formal rules are plain-text notation. Formal traces and pseudocode are labeled separately from runnable examples; the implementation examples use original teaching code.

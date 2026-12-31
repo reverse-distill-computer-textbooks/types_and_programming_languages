@@ -1,62 +1,144 @@
-# Book 13. Preserve types while the store changes
+# Book 13. References and store typing
 
-## 13.1 Values are not cells
+Real programs change things. Mutable references look like a small addition: allocate, read, write. But they change what evaluation means, break termination, and force the safety proof to type the memory itself. After this chapter you should be able to predict behavior under aliasing and explain why a store typing is needed.
 
-A reference value denotes a location. More than one variable can hold the same location, and writing through any one changes what the others will read. Allocating two equal integers in two fresh locations does not alias; copying one reference does. This Python analogy exercises location identity explicitly:
+## 13.1 Introduction
 
-~~~python
-heap = {}
-
-def alloc(value):
-    cell = len(heap)
-    heap[cell] = value
-    return cell
-
-p = alloc(7)
-alias = p
-q = alloc(7)
-heap[alias] = 9
-assert heap[p] == 9 and heap[q] == 7
-~~~
-
-## 13.2 Type the reference interface
-
-If `t:T`, then `ref t : Ref T`; a dereference `!t` requires `t : Ref T` and yields `T`. Assignment `t := u` checks `t : Ref T` and `u:T`, and in this calculus has type `Unit`. A store typing `Σ` maps a runtime location `ℓ` to its fixed content type; under `Σ(ℓ)=T`, the value `ℓ` has type `Ref T`. Keep the ordinary context `Γ` for variables and `Σ` for locations.
-
-An assignable cell is both a producer and consumer. If a `Ref Cat` were substitutable for `Ref Animal`, an alias typed as `Ref Animal` could store a Dog, and a read through the original alias would return a Dog as a Cat. Separate read-only and write-only capabilities may support different variance rules.
-
-## 13.3 Evaluate terms together with their state
-
-Write `(t, μ) → (t′, μ′)`, with store `μ` mapping locations to values. Allocation first evaluates its initializer, then adds a fresh location storing the value. Reading from an allocated location returns its current contents without mutation. Assignment evaluates the location and the right-hand value in the chosen order, then updates that location and returns unit.
+### Basics
 
 ~~~text
-(let p = ref 7 in let q = p in (q := 9; !p), {})
-→* (!ℓ, {ℓ ↦ 9})
-→  (9, {ℓ ↦ 9})
+ref t      allocate a cell holding the value of t; the result has type Ref T
+!t         read the cell
+t1 := t2   write; the result is unit
 ~~~
 
-Reading an unallocated location is not permitted by an evaluation rule. Source code must not be allowed to manufacture raw runtime locations, or the language needs another way to validate them.
+The type system separates the **reference** (`Ref Nat`) from its **contents** (`Nat`), so `!r` is required to read and you cannot add 1 to a reference by accident.
 
-## 13.4 Maintain a separate store typing
+### Side effects and sequencing
 
-The store is well-typed under `Σ` when their domains agree and the value in each location has the type recorded for that location, checked under the same `Σ`. This formulation handles heaps with cycles: references are typed by a location lookup, not by recursively inspecting their contents. Define store-typing extension so it may add fresh locations but cannot remove or change the types of existing ones. Store weakening then lets terms typed under the old store typing keep those types after allocation.
+Assignment returns `unit`, so it is used with sequencing: `r := succ !r; !r`. Evaluation order is now observable: `f (r := 1; !r) (r := 2; !r)` depends on which argument goes first, so the rules must fix it.
 
-## 13.5 Adapt the safety argument
+### References and aliasing
 
-Preservation now has an existential conclusion: if `(t, μ)` is well-typed under `Σ` and steps to `(t′, μ′)`, there is a store typing `Σ′` extending `Σ` that still types the new term at the original result type and the new store correctly.
+`let s = r` copies the reference, not the cell. r and s are **aliases**: a write through one is seen through the other. Aliasing is what makes references useful and what makes reasoning hard: `r := 1; s := 2; !r` is 1 only if r and s are not the same cell.
 
-- **Allocate:** choose fresh `ℓ`; extend `Σ` by `ℓ:T` and the store by `ℓ↦v`. The term becomes `ℓ : Ref T`; old locations keep their types by weakening.
-- **Read:** inversion gives a location of the right reference type. The store typing invariant supplies the value at the promised content type.
-- **Write:** the new contents already have the location's recorded type, so the store typing itself need not change.
+~~~python
+class Ref:
+    def __init__(self, value): self.value = value
 
-For progress, a value of reference type must be a location; well-typedness of the store ensures lookup succeeds. Neither theorem implies that a read observes the *application-level* value a programmer hoped for; aliasing can still create logic bugs.
+r = Ref(1)
+s = r              # alias
+t = Ref(r.value)   # independent copy
+s.value = 2
+assert r.value == 2 and t.value == 1
+~~~
 
-**Why:** A model of mutable memory must explain how expression types survive heap updates. **When:** Track a separate store invariant whenever terms may retain references across steps. Use ownership or read-only interfaces when local reasoning about aliases matters more than unrestricted sharing.
+### Shared state
 
-## Exam practice
+A reference captured by several functions is a communication channel between them, and the basis of objects (Chapter 18):
 
-1. Which part of preservation changes when a fresh cell is allocated?
-2. Why isn't store typing reconstructed by recursively following each stored address?
-3. Two variables reference the same cell. If one updates it from `7` to `12`, what does the other read, and what stays unchanged?
+~~~python
+def make_counter():
+    cell = Ref(0)
+    def inc():
+        cell.value += 1
+        return cell.value
+    def reset():
+        cell.value = 0
+    return inc, reset
 
-**Answers:** 1. The proof extends the store typing with the newly allocated location. 2. A cycle can cause infinite recursion; typing locations via `Σ` works for cycles. 3. It reads `12`; the location's content type and its identity remain unchanged.
+inc, reset = make_counter()
+assert (inc(), inc()) == (1, 2)
+reset()
+assert inc() == 1
+~~~
+
+### Garbage collection and dangling references
+
+The language has no `free`. Cells that are no longer reachable are reclaimed automatically. This is a type-safety decision, not a convenience: with explicit deallocation, a program could keep a reference to a cell, free it, and have the allocator reuse the location for a value of **another type**. Reading through the old **dangling reference** would then produce a `Bool` where the types promise a `Nat`. Safe languages either collect garbage or (Rust) use a much richer type system that tracks ownership and lifetimes so that no reference outlives its cell.
+
+## 13.2 Typing
+
+~~~text
+Γ ⊢ t : T                Γ ⊢ t : Ref T           Γ ⊢ t1 : Ref T    Γ ⊢ t2 : T
+------------------       ----------------        ------------------------------
+Γ ⊢ ref t : Ref T        Γ ⊢ !t : T              Γ ⊢ t1 := t2 : Unit
+~~~
+
+The written value must have exactly the cell's type: all aliases rely on it.
+
+## 13.3 Evaluation
+
+A term alone no longer says what happens. Evaluation works on a pair, the term and the **store** μ mapping **locations** to values: `t | μ → t′ | μ′`. Locations are new values that only evaluation creates.
+
+~~~text
+ref v | μ   →  l | (μ, l ↦ v)          l fresh
+!l    | μ   →  μ(l) | μ
+l := v | μ  →  unit | [l ↦ v]μ
+~~~
+
+~~~python
+def step_ref(term, store):
+    """Terms: ("ref", v), ("deref", l), ("assign", l, v); locations are ("loc", n)."""
+    match term:
+        case ("ref", v):
+            l = len(store)
+            return ("loc", l), [*store, v]
+        case ("deref", ("loc", l)):
+            return store[l], store
+        case ("assign", ("loc", l), v):
+            return "unit", [*store[:l], v, *store[l + 1:]]
+
+loc, mu = step_ref(("ref", 5), [])
+_, mu = step_ref(("assign", loc, 7), mu)
+assert step_ref(("deref", loc), mu) == (7, [7])
+~~~
+
+Every other rule must now thread the store through, including ones that never touch it.
+
+## 13.4 Store typings
+
+What type has a location l? The obvious answer, "the type of μ(l)", fails twice: it recomputes types repeatedly, and it loops on cycles (a cell can hold a function that reads the same cell). Instead, keep a **store typing** Σ recording each location's type **at allocation**:
+
+~~~text
+Σ(l) = T
+------------------
+Γ | Σ ⊢ l : Ref T
+~~~
+
+A store is well typed with respect to Σ if they have the same locations and each μ(l) has type Σ(l). A cell's type never changes, so Σ only grows.
+
+Cycles also give recursion without `fix`, which is why termination is lost:
+
+~~~python
+cell = Ref(lambda n: 0)
+cell.value = lambda n: 1 if n == 0 else n * cell.value(n - 1)
+assert cell.value(5) == 120
+~~~
+
+## 13.5 Safety
+
+- **Preservation:** if `Γ | Σ ⊢ t : T`, the store matches Σ and `t | μ → t′ | μ′`, then **there is** an extension Σ′ of Σ with `Γ | Σ′ ⊢ t′ : T` and μ′ matching Σ′. The existential accounts for allocation.
+- It uses a substitution lemma, a lemma that replacing a cell's contents by a value of the same type keeps the store well typed, and weakening of Σ.
+- **Progress:** a well-typed closed term with a well-typed store is a value or can step; a value of type `Ref T` is a location present in the store.
+
+## 13.6 Notes
+
+The difficulty that references add to type **inference** (polymorphic references) appears in Chapter 22; their effect on **subtyping** (invariance) in Chapter 15. **When to use mutation:** shared identity, caches, performance. **When not:** if a returned new value will do, you keep local reasoning.
+
+### Experiments to run with your AI
+
+1. *"Show a Python or OCaml bug where two function parameters alias the same object."* **Predict first** the wrong output.
+2. *"Write code that frees memory and reads it through a stale pointer in C, compile with AddressSanitizer, then attempt the same in Rust."* Predict the diagnostic each produces.
+3. *"Extend the chapter 10 checker with `Ref`, then try to make `!` of a non-reference pass."* Predict which rule you must break.
+
+## Exam practice and answers
+
+1. `let r = ref 1 in let s = r in s := 2; !r`: result?
+2. Why can the store typing not simply be computed from the store when needed?
+3. Why does preservation say "there exists Σ′"?
+4. Why is explicit `free` a type-safety problem and not only a memory-leak question?
+
+**Answers:** 1. 2. 2. Cyclic stores make the computation circular, and repeated recomputation is wasteful; recording at allocation is sound because a cell's type never changes. 3. A step may allocate, adding a location the old Σ lacks. 4. Reuse of the freed location at another type lets an old reference read a value of the wrong type.
+
+**Questions to ask when reviewing AI-written stateful code:** Who else holds a reference to this object? Is it copied or shared when passed or returned (default arguments, nested lists)? Can a closure observe a later mutation? Is evaluation order relied on?

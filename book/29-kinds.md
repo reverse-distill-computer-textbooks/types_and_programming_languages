@@ -1,59 +1,114 @@
-# Book 29. Kinds and type constructors
+# Book 29. Type operators and kinding
 
-## Why a type expression needs its own checker
+`List` is not a type: no value has type `List`. `List Nat` is. `List` is a **function from types to types**. Once types can be applied to types, writing nonsense becomes possible, so types need their own type system: **kinds**. After this chapter you should be able to kind a type expression and reduce it.
 
-A term-level function such as successor takes a term and computes another term. A type operator such as Maybe takes a type and produces another type. Evaluating successor 2 can affect a running program. Forming Maybe Bool describes a type; it doesn't create a term of that type, allocate a tag, or inspect a runtime Boolean. Keeping these operations separate is the first step toward using polymorphism over an entire family of types.
+## 29.1 Intuitions
 
-A *kind* classifies a type expression. Use ★ for the kind of ordinary types and K₁ ⇒ K₂ for operators from one kind to another. For instance, List by itself is an operator of kind ★ ⇒ ★; List Bool has kind ★; applying List to List is a mistake in this setting, because the second List is an operator rather than a ★-kinded argument. Applying List to (List Bool) is fine. Pair can be curried: Pair :: ★ ⇒ ★ ⇒ ★, so Pair Bool still expects one argument.
+Type abbreviations like `CBool = ∀X. X → X → X` are harmless macros. Parameterized ones, `Pair Y Z = ∀X. (Y → Z → X) → X`, are **type operators**: `Pair = λY. λZ. …`. Two consequences:
 
-**Why:** Separating type formation from term typing keeps ill-formed type expressions out of checking and normalization. **When:** Introduce arrow kinds once abstractions manipulate constructors such as List and Maybe, not just proper types like Bool. For a language that only has predetermined type forms, separate kind inference may be unnecessary.
+- types can be written in several equivalent ways: `(λX. X) Nat`, `Nat`. The checker must treat them as equal.
+- some expressions are meaningless: `Nat Bool`, or `Pair → Nat`.
 
-## Formal rules and type-level computation
-
-Let Δ map type variables to kinds. Type-level abstraction λX::K.T binds a type variable in a *type expression*. This is different from term-level type abstraction ΛX::K.t, which will appear in chapter 30. The two key formation rules are:
+Kinds classify types as types classify terms:
 
 ~~~text
-Δ, X::K ⊢ T :: J                 Δ ⊢ F :: K ⇒ J    Δ ⊢ U :: K
--------------------                ---------------------------
-Δ ⊢ λX::K.T :: K ⇒ J                     Δ ⊢ F U :: J
+*           proper types: Nat, Bool → Bool
+* → *       operators on one proper type: List, Option
+* → * → *   two arguments: Pair, Map
+(* → *) → * takes an operator: the "F" in  Functor F
 ~~~
 
-Type-level beta reduction computes (λX::K.T) U → T[X := U] by capture-avoiding substitution. Reduction can be useful even without first-class operator values: expanding a type abbreviation and comparing its result with an explicit type is a form of type-level computation.
+Three levels: terms have types, types have kinds.
 
-Let Endo = λX::★. X → X. Endo :: ★ ⇒ ★, and Endo Bool computes to Bool → Bool. A composition operator on unary constructors has kind (★ ⇒ ★) ⇒ (★ ⇒ ★) ⇒ ★ ⇒ ★. This is higher-order: it takes operators, not just types. Applying it to List and Maybe yields a constructor that takes X to List (Maybe X). Preserve the parentheses: Maybe (List X) expresses optional presence of an entire list rather than optional presence of each list element.
+## 29.2 Definitions
 
-The following runnable Python model checks the kind of applications. Arrow kinds ending in arrow kinds represent partially applicable constructors; Python tuples model kind syntax, not actual runtime type objects.
+~~~text
+T ::= X | λX::K. T | T T | T → T          K ::= * | K → K
+
+X::K ∈ Γ gives X :: K
+Γ, X::K1 ⊢ T :: K2                 gives  λX::K1. T :: K1 → K2
+T1 :: K1→K2    T2 :: K1            gives  T1 T2 :: K2
+T1 :: *        T2 :: *             gives  T1 → T2 :: *
+~~~
+
+This is simply typed lambda-calculus **one level up**.
 
 ~~~python
 STAR = "*"
-env = {"Bool": STAR, "List": (STAR, STAR), "Maybe": (STAR, STAR),
-       "Pair": (STAR, (STAR, STAR))}
+def karrow(a, b): return ("=>", a, b)
 
-def kind(expr):
-    if isinstance(expr, str):
-        return env[expr]
-    fn, arg = expr
-    operator = kind(fn)
-    if not isinstance(operator, tuple) or operator[0] != kind(arg):
-        raise TypeError("kind mismatch in application")
-    return operator[1]
+def kind_of(t, ctx):
+    match t:
+        case ("tvar", x): return ctx[x]
+        case ("tlam", x, k, body): return karrow(k, kind_of(body, {**ctx, x: k}))
+        case ("tapp", f, a):
+            fk = kind_of(f, ctx)
+            if fk == STAR or fk[1] != kind_of(a, ctx):
+                raise TypeError("kind error")
+            return fk[2]
+        case ("->", a, b):
+            if kind_of(a, ctx) != STAR or kind_of(b, ctx) != STAR:
+                raise TypeError("arrow needs proper types")
+            return STAR
 
-assert kind(("Pair", "Bool")) == (STAR, STAR)
-assert kind(("List", ("Maybe", "Bool"))) == STAR
-try:
-    kind(("List", "List"))
-except TypeError:
-    pass
-else:
-    raise AssertionError("a unary constructor is not a proper type")
+ctx = {"Nat": STAR, "List": karrow(STAR, STAR)}
+nat, lst = ("tvar", "Nat"), ("tvar", "List")
+assert kind_of(("tapp", lst, nat), ctx) == STAR
+for bad in [("tapp", nat, nat), ("->", lst, nat)]:
+    try:
+        kind_of(bad, ctx)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError(bad)
 ~~~
 
-A real kind checker also handles type abstractions and local kind environments, and uses the resulting kinds to verify binder annotations and type applications.
+### Type equivalence
 
-## Exam practice
+A relation `S ≡ T`: reflexive, symmetric, transitive, a congruence, and containing beta: `(λX::K. T1) T2 ≡ [X ↦ T2] T1`. One new typing rule uses it:
 
-1. What is the kind of λF::(★ ⇒ ★). λX::★. F (F X)?
-2. Give a well-kinded use and an ill-kinded use of Pair Bool.
-3. Can two expressions have the same kind without being definitionally equal?
+~~~text
+Γ ⊢ t : S      S ≡ T      T :: *      gives    Γ ⊢ t : T
+~~~
 
-**Answers:** 1. (★ ⇒ ★) ⇒ ★ ⇒ ★. 2. (Pair Bool) Bool is valid; (Pair Bool) List is not. 3. Yes. List and Maybe occupy the same kind but need not compute to identical types; kind equality classifies well-formedness, not type identity.
+To decide equivalence, **normalize** both sides and compare. Kinding makes this terminate, exactly by Chapter 12's theorem applied to types.
+
+~~~python
+def tsubst(t, x, s):
+    match t:
+        case ("tvar", y): return s if y == x else t
+        case ("tlam", y, k, body): return t if y == x else ("tlam", y, k, tsubst(body, x, s))
+        case ("tapp" | "->", a, b): return (t[0], tsubst(a, x, s), tsubst(b, x, s))
+
+def normalize(t):
+    match t:
+        case ("tvar", _): return t
+        case ("tlam", x, k, body): return ("tlam", x, k, normalize(body))
+        case ("->", a, b): return ("->", normalize(a), normalize(b))
+        case ("tapp", f, a):
+            f, a = normalize(f), normalize(a)
+            if f[0] == "tlam": return normalize(tsubst(f[3], f[1], a))
+            return ("tapp", f, a)
+
+# Arguments here are closed, so no renaming is needed.
+same = ("tlam", "X", STAR, ("->", ("tvar", "X"), ("tvar", "X")))
+assert normalize(("tapp", same, nat)) == ("->", nat, nat)
+~~~
+
+**Cost:** type checking now involves computation. **When this appears in practice:** Haskell's type classes over constructors (`Functor f`), Scala's higher-kinded types, TypeScript's generic aliases. Java and, directly, Rust lack abstraction over `* → *`, which is why there is no single generic `Mappable` there.
+
+### Experiments to run with your AI
+
+1. *"Ask GHCi for the kinds of `Maybe`, `Either`, `Either Int`, and `Functor`."* **Predict first.**
+2. *"Emulate a higher-kinded `Functor` in Rust with associated types."* Predict what guarantee is lost.
+3. *"Add an unkinded self-application to `normalize`."* Predict what happens and which check prevents it.
+
+## Exam practice and answers
+
+1. What is the kind of `λF::*→*. F Nat`?
+2. Is `List → Nat` well kinded?
+3. Why does kinding guarantee that equivalence checking terminates?
+
+**Answers:** 1. `(* → *) → *`. 2. No: an arrow needs proper types. 3. The type level is a simply typed lambda-calculus, which is strongly normalizing.
+
+**Questions to ask when reviewing AI-written type-level code:** What kind is each parameter? Is an alias expanded consistently? Would a plain generic suffice?

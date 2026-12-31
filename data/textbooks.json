@@ -1,0 +1,900 @@
+{
+ "ui": {
+  "viewer": "Original textbook",
+  "edition": "Edition",
+  "previous": "Previous",
+  "next": "Next",
+  "show": "Show original",
+  "hide": "Hide original",
+  "showBrowse": "Show browse",
+  "hideBrowse": "Hide browse",
+  "loading": "Loading textbook…",
+  "failed": "Could not display this textbook page.",
+  "unmapped": "This edition has no matching section."
+ },
+ "editions": [
+  {
+   "label": "1st edition, 2002 (PDF)",
+   "type": "pdf",
+   "file": "TAPL_1st_Ed_2002.pdf"
+  }
+ ],
+ "sections": {
+  "book-01": {
+   "": [
+    17
+   ],
+   "1-1-types-as-a-lightweight-formal-method": [
+    17
+   ],
+   "1-2-what-type-systems-are-good-for": [
+    19
+   ],
+   "1-3-type-systems-and-language-design": [
+    23
+   ],
+   "1-4-a-capsule-history": [
+    24
+   ],
+   "1-5-related-reading": [
+    25
+   ],
+   "exam-practice-and-answers": [
+    25
+   ]
+  },
+  "book-02": {
+   "": [
+    26
+   ],
+   "2-1-sets-relations-and-functions": [
+    26
+   ],
+   "2-2-ordered-sets": [
+    28
+   ],
+   "2-3-sequences": [
+    30
+   ],
+   "2-4-induction": [
+    31
+   ],
+   "2-5-background-reading": [
+    32
+   ],
+   "exam-practice-and-answers": [
+    32
+   ]
+  },
+  "book-03": {
+   "": [
+    34
+   ],
+   "3-1-introduction": [
+    34
+   ],
+   "3-2-syntax": [
+    36
+   ],
+   "3-3-induction-on-terms": [
+    39
+   ],
+   "3-4-semantic-styles": [
+    42
+   ],
+   "3-5-evaluation": [
+    44
+   ],
+   "3-6-notes": [
+    51
+   ],
+   "exam-practice-and-answers": [
+    51
+   ]
+  },
+  "book-04": {
+   "": [
+    52
+   ],
+   "4-1-syntax": [
+    53
+   ],
+   "4-2-evaluation": [
+    55
+   ],
+   "4-3-the-rest-of-the-story": [
+    57
+   ],
+   "exam-practice-and-answers": [
+    57
+   ]
+  },
+  "book-05": {
+   "": [
+    58
+   ],
+   "5-1-basics": [
+    59
+   ],
+   "5-2-programming-in-the-lambda-calculus": [
+    64
+   ],
+   "5-3-formalities": [
+    72
+   ],
+   "5-4-notes": [
+    76
+   ],
+   "exam-practice-and-answers": [
+    76
+   ]
+  },
+  "book-06": {
+   "": [
+    77
+   ],
+   "6-1-terms-and-contexts": [
+    78
+   ],
+   "6-2-shifting-and-substitution": [
+    80
+   ],
+   "6-3-evaluation": [
+    82
+   ],
+   "exam-practice-and-answers": [
+    82
+   ]
+  },
+  "book-07": {
+   "": [
+    83
+   ],
+   "7-1-terms-and-contexts": [
+    83
+   ],
+   "7-2-shifting-and-substitution": [
+    85
+   ],
+   "7-3-evaluation": [
+    86
+   ],
+   "7-4-notes": [
+    87
+   ],
+   "exam-practice-and-answers": [
+    87
+   ]
+  },
+  "book-08": {
+   "": [
+    89
+   ],
+   "8-1-types": [
+    89
+   ],
+   "8-2-the-typing-relation": [
+    91
+   ],
+   "8-3-safety-progress-preservation": [
+    94
+   ],
+   "exam-practice-and-answers": [
+    94
+   ]
+  },
+  "book-09": {
+   "": [
+    98
+   ],
+   "9-1-function-types": [
+    98
+   ],
+   "9-2-the-typing-relation": [
+    100
+   ],
+   "9-3-properties-of-typing": [
+    103
+   ],
+   "9-4-the-curry-howard-correspondence": [
+    107
+   ],
+   "9-5-erasure-and-typability": [
+    109
+   ],
+   "9-6-curry-style-and-church-style": [
+    111
+   ],
+   "9-7-notes": [
+    112
+   ],
+   "exam-practice-and-answers": [
+    112
+   ]
+  },
+  "book-10": {
+   "": [
+    113
+   ],
+   "10-1-contexts": [
+    113
+   ],
+   "10-2-terms-and-types": [
+    115
+   ],
+   "10-3-typechecking": [
+    116
+   ],
+   "exam-practice-and-answers": [
+    116
+   ]
+  },
+  "book-11": {
+   "": [
+    117
+   ],
+   "11-1-base-types": [
+    117
+   ],
+   "11-2-the-unit-type": [
+    119
+   ],
+   "11-3-derived-forms-sequencing-and-wildcards": [
+    120
+   ],
+   "11-4-ascription": [
+    122
+   ],
+   "11-5-let-bindings": [
+    124
+   ],
+   "11-6-pairs": [
+    126
+   ],
+   "11-7-tuples": [
+    128
+   ],
+   "11-8-records": [
+    129
+   ],
+   "11-9-sums": [
+    131
+   ],
+   "11-10-variants": [
+    134
+   ],
+   "11-11-general-recursion": [
+    139
+   ],
+   "11-12-lists": [
+    142
+   ],
+   "exam-practice-and-answers": [
+    142
+   ]
+  },
+  "book-12": {
+   "": [
+    144
+   ],
+   "12-1-normalization-for-simple-types": [
+    145
+   ],
+   "12-2-notes": [
+    148
+   ],
+   "exam-practice-and-answers": [
+    148
+   ]
+  },
+  "book-13": {
+   "": [
+    149
+   ],
+   "13-1-introduction": [
+    150
+   ],
+   "13-2-typing": [
+    155
+   ],
+   "13-3-evaluation": [
+    156
+   ],
+   "13-4-store-typings": [
+    159
+   ],
+   "13-5-safety": [
+    162
+   ],
+   "13-6-notes": [
+    165
+   ],
+   "exam-practice-and-answers": [
+    165
+   ]
+  },
+  "book-14": {
+   "": [
+    166
+   ],
+   "14-1-raising-exceptions": [
+    168
+   ],
+   "14-2-handling-exceptions": [
+    170
+   ],
+   "14-3-exceptions-carrying-values": [
+    171
+   ],
+   "exam-practice-and-answers": [
+    171
+   ]
+  },
+  "book-15": {
+   "": [
+    175
+   ],
+   "15-1-subsumption": [
+    175
+   ],
+   "15-2-the-subtype-relation": [
+    177
+   ],
+   "15-3-properties-of-subtyping-and-typing": [
+    181
+   ],
+   "15-4-top-and-bottom": [
+    185
+   ],
+   "15-5-subtyping-and-other-features": [
+    187
+   ],
+   "15-6-coercion-semantics": [
+    193
+   ],
+   "15-7-intersection-and-union-types": [
+    197
+   ],
+   "15-8-notes": [
+    199
+   ],
+   "exam-practice-and-answers": [
+    199
+   ]
+  },
+  "book-16": {
+   "": [
+    200
+   ],
+   "16-1-algorithmic-subtyping": [
+    202
+   ],
+   "16-2-algorithmic-typing": [
+    205
+   ],
+   "16-3-joins-and-meets": [
+    209
+   ],
+   "16-4-algorithmic-typing-and-the-bottom-type": [
+    211
+   ],
+   "exam-practice-and-answers": [
+    211
+   ]
+  },
+  "book-17": {
+   "": [
+    212
+   ],
+   "17-1-syntax": [
+    212
+   ],
+   "17-2-subtyping": [
+    213
+   ],
+   "17-3-typing": [
+    214
+   ],
+   "exam-practice-and-answers": [
+    214
+   ]
+  },
+  "book-18": {
+   "": [
+    216
+   ],
+   "18-1-what-is-object-oriented-programming": [
+    216
+   ],
+   "18-2-objects": [
+    218
+   ],
+   "18-3-object-generators": [
+    220
+   ],
+   "18-4-subtyping": [
+    221
+   ],
+   "18-5-grouping-instance-variables": [
+    222
+   ],
+   "18-6-simple-classes": [
+    223
+   ],
+   "18-7-adding-instance-variables": [
+    225
+   ],
+   "18-8-calling-superclass-methods": [
+    226
+   ],
+   "18-9-classes-with-self": [
+    227
+   ],
+   "18-10-open-recursion-through-self": [
+    228
+   ],
+   "18-11-open-recursion-and-evaluation-order": [
+    230
+   ],
+   "18-12-a-more-efficient-implementation": [
+    234
+   ],
+   "18-13-recap": [
+    237
+   ],
+   "18-14-notes": [
+    238
+   ],
+   "exam-practice-and-answers": [
+    238
+   ]
+  },
+  "book-19": {
+   "": [
+    239
+   ],
+   "19-1-introduction": [
+    239
+   ],
+   "19-2-overview": [
+    241
+   ],
+   "19-3-nominal-and-structural-type-systems": [
+    243
+   ],
+   "19-4-definitions": [
+    245
+   ],
+   "19-5-properties": [
+    250
+   ],
+   "19-6-encodings-versus-primitive-objects": [
+    252
+   ],
+   "19-7-notes": [
+    253
+   ],
+   "exam-practice-and-answers": [
+    253
+   ]
+  },
+  "book-20": {
+   "": [
+    255
+   ],
+   "20-1-examples": [
+    257
+   ],
+   "20-2-formalities": [
+    262
+   ],
+   "20-3-subtyping": [
+    265
+   ],
+   "20-4-notes": [
+    266
+   ],
+   "exam-practice-and-answers": [
+    266
+   ]
+  },
+  "book-21": {
+   "": [
+    267
+   ],
+   "21-1-induction-and-coinduction": [
+    268
+   ],
+   "21-2-finite-and-infinite-types": [
+    271
+   ],
+   "21-3-subtyping": [
+    273
+   ],
+   "21-4-a-digression-on-transitivity": [
+    276
+   ],
+   "21-5-membership-checking": [
+    278
+   ],
+   "21-6-more-efficient-algorithms": [
+    282
+   ],
+   "21-7-regular-trees": [
+    286
+   ],
+   "21-8-types": [
+    288
+   ],
+   "21-9-counting-subexpressions": [
+    292
+   ],
+   "21-10-an-exponential-algorithm": [
+    297
+   ],
+   "21-11-subtyping-iso-recursive-types": [
+    299
+   ],
+   "21-12-notes": [
+    300
+   ],
+   "exam-practice-and-answers": [
+    300
+   ]
+  },
+  "book-22": {
+   "": [
+    302
+   ],
+   "22-1-type-variables-and-substitutions": [
+    302
+   ],
+   "22-2-two-views-of-type-variables": [
+    304
+   ],
+   "22-3-constraint-based-typing": [
+    306
+   ],
+   "22-4-unification": [
+    310
+   ],
+   "22-5-principal-types": [
+    312
+   ],
+   "22-6-implicit-type-annotations": [
+    314
+   ],
+   "22-7-let-polymorphism": [
+    315
+   ],
+   "22-8-notes": [
+    319
+   ],
+   "exam-practice-and-answers": [
+    319
+   ]
+  },
+  "book-23": {
+   "": [
+    321
+   ],
+   "23-1-motivation": [
+    321
+   ],
+   "23-2-varieties-of-polymorphism": [
+    323
+   ],
+   "23-3-system-f": [
+    325
+   ],
+   "23-4-examples": [
+    327
+   ],
+   "23-5-basic-properties": [
+    334
+   ],
+   "23-6-erasure-typability-and-type-reconstruction": [
+    335
+   ],
+   "23-7-erasure-and-evaluation-order": [
+    338
+   ],
+   "23-8-fragments-of-system-f": [
+    340
+   ],
+   "23-9-parametricity": [
+    341
+   ],
+   "23-10-impredicativity": [
+    342
+   ],
+   "23-11-notes": [
+    343
+   ],
+   "exam-practice-and-answers": [
+    343
+   ]
+  },
+  "book-24": {
+   "": [
+    344
+   ],
+   "24-1-motivation": [
+    344
+   ],
+   "24-2-data-abstraction-with-existentials": [
+    348
+   ],
+   "24-3-encoding-existentials": [
+    355
+   ],
+   "24-4-notes": [
+    357
+   ],
+   "exam-practice-and-answers": [
+    357
+   ]
+  },
+  "book-25": {
+   "": [
+    358
+   ],
+   "25-1-nameless-representation-of-types": [
+    358
+   ],
+   "25-2-type-shifting-and-substitution": [
+    359
+   ],
+   "25-3-terms": [
+    361
+   ],
+   "25-4-evaluation": [
+    363
+   ],
+   "25-5-typing": [
+    364
+   ],
+   "exam-practice-and-answers": [
+    364
+   ]
+  },
+  "book-26": {
+   "": [
+    366
+   ],
+   "26-1-motivation": [
+    366
+   ],
+   "26-2-definitions": [
+    369
+   ],
+   "26-3-examples": [
+    372
+   ],
+   "26-4-safety": [
+    376
+   ],
+   "26-5-bounded-existential-types": [
+    381
+   ],
+   "26-6-notes": [
+    383
+   ],
+   "exam-practice-and-answers": [
+    383
+   ]
+  },
+  "book-27": {
+   "": [
+    384
+   ],
+   "sharing-one-method-table": [
+    384
+   ],
+   "why-the-types-need-a-bound": [
+    384
+   ],
+   "late-bound-and-superclass-calls": [
+    384
+   ],
+   "object-interface-versus-class-implementation": [
+    384
+   ],
+   "exam-practice-and-answers": [
+    384
+   ]
+  },
+  "book-28": {
+   "": [
+    389
+   ],
+   "28-1-exposure": [
+    389
+   ],
+   "28-2-minimal-typing": [
+    391
+   ],
+   "28-3-subtyping-in-kernel-f": [
+    393
+   ],
+   "28-4-subtyping-in-full-f": [
+    396
+   ],
+   "28-5-undecidability-of-full-f": [
+    399
+   ],
+   "28-6-joins-and-meets": [
+    403
+   ],
+   "28-7-bounded-existentials": [
+    406
+   ],
+   "28-8-bounded-quantification-and-the-bottom-type": [
+    407
+   ],
+   "exam-practice-and-answers": [
+    407
+   ]
+  },
+  "book-29": {
+   "": [
+    409
+   ],
+   "29-1-intuitions": [
+    411
+   ],
+   "29-2-definitions": [
+    416
+   ],
+   "exam-practice-and-answers": [
+    416
+   ]
+  },
+  "book-30": {
+   "": [
+    417
+   ],
+   "30-1-definitions": [
+    417
+   ],
+   "30-2-example": [
+    419
+   ],
+   "30-3-properties": [
+    420
+   ],
+   "30-4-fragments-of-f": [
+    427
+   ],
+   "30-5-going-further-dependent-types": [
+    428
+   ],
+   "exam-practice-and-answers": [
+    428
+   ]
+  },
+  "book-31": {
+   "": [
+    431
+   ],
+   "31-1-intuitions": [
+    432
+   ],
+   "31-2-definitions": [
+    435
+   ],
+   "31-3-properties": [
+    436
+   ],
+   "31-4-notes": [
+    437
+   ],
+   "exam-practice-and-answers": [
+    437
+   ]
+  },
+  "book-32": {
+   "": [
+    438
+   ],
+   "32-1-simple-objects": [
+    438
+   ],
+   "32-2-subtyping": [
+    440
+   ],
+   "32-3-bounded-quantification": [
+    441
+   ],
+   "32-4-interface-types": [
+    443
+   ],
+   "32-5-sending-messages-to-objects": [
+    444
+   ],
+   "32-6-simple-classes": [
+    445
+   ],
+   "32-7-polymorphic-update": [
+    446
+   ],
+   "32-8-adding-instance-variables": [
+    449
+   ],
+   "32-9-classes-with-self": [
+    451
+   ],
+   "32-10-notes": [
+    453
+   ],
+   "exam-practice-and-answers": [
+    453
+   ]
+  },
+  "0": {
+   "": [
+    17
+   ]
+  },
+  "1": {
+   "": [
+    34
+   ]
+  },
+  "2": {
+   "": [
+    58
+   ]
+  },
+  "3": {
+   "": [
+    98
+   ]
+  },
+  "4": {
+   "": [
+    117
+   ]
+  },
+  "5": {
+   "": [
+    149
+   ]
+  },
+  "6": {
+   "": [
+    175
+   ]
+  },
+  "7": {
+   "": [
+    255
+   ]
+  },
+  "8": {
+   "": [
+    302
+   ]
+  },
+  "9": {
+   "": [
+    321
+   ]
+  },
+  "10": {
+   "": [
+    366
+   ]
+  },
+  "11": {
+   "": [
+    null
+   ]
+  },
+  "syllabus": {
+   "": [
+    1
+   ]
+  }
+ }
+}

@@ -13,17 +13,32 @@
 #topic-guide{border-top:1px solid var(--line);margin-top:.75rem;padding:.65rem .25rem 0}
 #topic-guide summary{cursor:pointer;font-weight:650}
 #topic-nav{margin-top:.4rem}a{color:var(--accent)}input{width:100%;padding:.6rem;border:1px solid #8da1b3;border-radius:5px;font:inherit}h1{line-height:1.2;font-size:2rem}h2{margin-top:2rem;line-height:1.3}h3{line-height:1.4}pre{background:#f6f8fa;border:1px solid var(--line);padding:1rem;overflow:auto;border-radius:6px;line-height:1.5}code{font-family:ui-monospace,monospace;font-size:.9em}img{max-width:100%;height:auto}.table-scroll{overflow-x:auto}table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:.5rem}#results a{display:block;margin:.6rem 0}#status{font-size:.9rem;color:#46596b}footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem}button{font:inherit;padding:.3rem .8rem} @media(max-width:700px){.layout{display:block}aside{border-right:0;border-bottom:1px solid var(--line)}main{padding:1rem}#book-nav,#topic-nav{max-height:230px;overflow:auto}}
-</style></head><body>
-<header><a href="#syllabus">Programming Languages · Study Guide</a></header>
-<div class="layout"><aside><label for="q">Search all chapters</label><input id="q" type="search" placeholder="e.g. variance" autocomplete="off"><p id="status" role="status"></p><div id="results"></div><nav aria-label="Reading paths" class="reading-paths"><a id="syllabus-link" href="#syllabus">Read in textbook order · 32 chapters</a></nav><nav aria-label="Textbook chapters" id="book-nav"></nav>
+</style>
+<link rel="stylesheet" href="assets/textbook.css">
+<script defer src="assets/textbook.js"></script>
+<style>:root{--paper:var(--bg);--muted:#46596b;--sidebar:var(--side)}header{position:sticky;top:0;z-index:2;background:var(--bg)}</style>
+</head><body>
+<header><a href="#syllabus">Programming Languages · Study Guide</a> <button id="toggle-browse" class="textbook-toggle" type="button" aria-controls="sidebar" aria-expanded="true" hidden><span class="show-label"></span><span class="hide-label"></span></button> <button id="toggle-textbook" class="textbook-toggle" type="button" aria-controls="textbook" aria-expanded="false" hidden><span class="show-label"></span><span class="hide-label"></span></button></header>
+<div class="layout"><aside id="sidebar"><label for="q">Search all chapters</label><input id="q" type="search" placeholder="e.g. variance" autocomplete="off"><p id="status" role="status"></p><div id="results"></div><nav aria-label="Reading paths" class="reading-paths"><a id="syllabus-link" href="#syllabus">Read in textbook order · 32 chapters</a></nav><nav aria-label="Textbook chapters" id="book-nav"></nav>
 <details id="topic-guide"><summary>Original 12-topic guide</summary><nav aria-label="Topic guide chapters" id="topic-nav"></nav></details></aside>
-<main><article id="article" aria-live="polite">Loading study notes…</article><footer id="pager"></footer></main></div>
+<main><article id="article" aria-live="polite">Loading study notes…</article><footer id="pager"></footer></main><section id="textbook" class="textbook" hidden><div class="textbook-toolbar"><select id="edition"></select><button id="previous-page" type="button" disabled></button><output id="page-number"></output><button id="next-page" type="button" disabled></button></div><p id="textbook-status" role="status" hidden></p><div class="textbook-viewport" id="textbook-viewport" tabindex="0"><div id="textbook-sheet"></div></div></section></div>
 <script>
 window.addEventListener('DOMContentLoaded', async () => {
  const $=id=>document.getElementById(id), article=$('article'), bookNav=$('book-nav'), status=$('status'), results=$('results');
  const syllabus={id:'syllabus',title:'Read in textbook order',path:'syllabus.md'};
  let chapters=[], book=[], pages=[], renderVersion=0, searchVersion=0;
  const cache=new Map();
+ let shown;
+ // Same as slug() in scripts/textbook_map.py: the textbook map is keyed by these.
+ const slug=s=>s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+ function follow(){
+   if(!shown)return;
+   let at='';const line=document.querySelector('header').offsetHeight+120;
+   for(const h of article.querySelectorAll('h2'))if(h.getBoundingClientRect().top<=line)at=h.id;
+   window.textbook.follow(shown,at);
+ }
+ let settle;
+ window.addEventListener('scroll',()=>{clearTimeout(settle);settle=setTimeout(follow,200);},{passive:true});
  const routes=new Map(), pagesByURL=new Map(), sidebarLinks=new Map();
  let currentLink;
  async function get(path){const r=await fetch(path);if(!r.ok)throw Error(path+': HTTP '+r.status);return r.text();}
@@ -61,6 +76,7 @@ window.addEventListener('DOMContentLoaded', async () => {
      if(!window.marked||!window.DOMPurify)throw Error('Markdown libraries unavailable');
      article.innerHTML=DOMPurify.sanitize(marked.parse(md));
      const base=new URL(page.path,location.href);
+     article.querySelectorAll('h2').forEach(heading=>{heading.id=slug(heading.textContent);});
      article.querySelectorAll('table').forEach(table=>{
        const scroller=document.createElement('div');
        scroller.className='table-scroll';
@@ -89,6 +105,8 @@ window.addEventListener('DOMContentLoaded', async () => {
      }
      document.title=page.title+' | Study Guide';
      window.scrollTo(0,0);
+     shown=page.id;
+     follow();
    }catch(e){if(v===renderVersion)article.textContent='Cannot render chapter: '+e.message;}
  }
  async function search(){
@@ -140,6 +158,7 @@ window.addEventListener('DOMContentLoaded', async () => {
    $('q').addEventListener('input',search);
    window.addEventListener('hashchange',render);
    await render();
+   await window.textbook.init();
  }catch(e){article.textContent='Cannot load guide: '+e.message+' — use a local HTTP server, not file://.';}
 });
 </script></body></html>

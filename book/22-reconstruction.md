@@ -1,97 +1,169 @@
-# Book 22. Reconstructing type information
+# Book 22. Type reconstruction
 
-## Unknowns and substitutions
+Writing every annotation is tedious, and ML, Haskell, Rust and TypeScript let you leave many out. **Type reconstruction** finds them: introduce unknowns, collect equations from the program, solve them by unification. After this chapter you should be able to infer a type by hand, explain principal types, and say why `let` is special.
 
-Consider λf.λx.f x without parameter annotations. Give f and x fresh metavariables α and β and give the application result γ. Generate α = β → γ. A substitution is a finite mapping from unknowns to types, consistently applied to all occurrences. This equation implies (β → γ) → β → γ without deciding whether β or γ is Int, Bool, or another type.
+## 22.1 Type variables and substitutions
 
-A solver unknown is flexible. A variable introduced by a universal binder can instead be rigid while checking its body: checking a definition claimed to have type ∀A.A → A must not let unification decide A = Int. At a use of that definition, instantiation can introduce a new flexible unknown for A.
+A type may contain **variables** X. A **substitution** σ maps variables to types, applied to all occurrences at once: with σ = [X ↦ Bool], σ(X → X) = Bool → Bool. Composition `σ∘γ` applies γ then σ. Typing is stable under substitution: if `Γ ⊢ t : T` then `σΓ ⊢ σt : σT`.
 
-## Generating constraints
+## 22.2 Two views of type variables
 
-Infer a variable's type from the environment, assign a fresh unknown to an unannotated parameter, and infer an abstraction's body under the extended environment. For an application f x, infer S for f and T for x. Introduce U and emit S = T → U. For a conditional, require Bool for the guard and equal types for the two branches. A constraint remembers what uses of a shared binding require; it does not resolve the requirement by itself.
+For a term with variables, ask:
+
+1. Is it well typed for **all** substitutions? Then it is polymorphic: `λx:X. x` (Chapter 23).
+2. Is there **some** substitution making it well typed? `λf:Y. λa:X. f (f a)` needs Y = X → X. That is reconstruction.
+
+The same letter means "any type, chosen by the caller" in the first and "a type the compiler must discover" in the second. Confusing them causes real errors: an inferred signature can be less general than intended.
+
+## 22.3 Constraint-based typing
+
+Instead of checking immediately, record what **must** hold. Each rule synthesizes a type and a set of equations.
 
 ~~~text
-Monomorphic inference pseudocode:
-
-infer(App(f, x), env):
-    (S, cs1) = infer(f, env)
-    (T, cs2) = infer(x, env)
-    U = fresh()
-    return (U, cs1 + cs2 + [S = Arrow(T, U)])
+x      : Γ(x), no constraints
+λx. t  : X → T,  with x:X for a fresh X
+t1 t2  : X (fresh),  adding  T1 = T2 → X
+if     : T2,  adding  T1 = Bool, T2 = T3
 ~~~
-
-## Unification and principality
-
-Delete tautologies, decompose matched arrow constructors, and orient flexible-variable equations. For α = T, substitute T throughout the remaining equations and compose it into the accumulated answer. Reject unequal constructors. Reject α = T when α occurs properly inside T: α = α → Bool has no solution as a finite type. A graph implementation can share substitutions and avoid repeated copying; it still needs to compare constructors and run the relevant occurrence and scope checks.
-
-A most general unifier is a solution of which every other solution is a substitution instance. In the simple reconstruction setting it yields a principal type: every successful type for that term is an instance of the principal one. Guessing Int for an unconstrained unknown may produce a valid type but throws away generality. Local annotations can constrain the intended interface, give better error locations, or supply information not inferable under the chosen rules. Principality is a result for particular type systems, not a promise about every language with inference.
-
-A tiny executable solver illustrates only the unification phase. The example uses strings starting with ? for unknowns and two-element tuples for arrows; constants are other strings.
 
 ~~~python
-def unify(equations):
-    solution = {}
-    todo = list(equations)
+import itertools
 
-    def apply(t):
-        if isinstance(t, tuple):
-            return tuple(apply(part) for part in t)
-        return apply(solution[t]) if t in solution else t
+# Types: "Bool", "Nat", ("var", n), ("->", a, b).
+def arrow(a, b): return ("->", a, b)
 
-    def unknown(t):
-        return isinstance(t, str) and t.startswith("?")
+def constraints(t, ctx, fresh, out):
+    match t:
+        case ("var", x): return ctx[x]
+        case ("lam", x, body):
+            a = ("var", next(fresh))
+            return arrow(a, constraints(body, {**ctx, x: a}, fresh, out))
+        case ("app", f, a):
+            ft = constraints(f, ctx, fresh, out)
+            at = constraints(a, ctx, fresh, out)
+            result = ("var", next(fresh))
+            out.append((ft, arrow(at, result)))
+            return result
+        case ("zero",): return "Nat"
+        case ("true",): return "Bool"
+        case ("if", c, a, b):
+            ct = constraints(c, ctx, fresh, out)
+            at = constraints(a, ctx, fresh, out)
+            bt = constraints(b, ctx, fresh, out)
+            out += [(ct, "Bool"), (at, bt)]
+            return at
+~~~
 
-    def occurs(x, t):
-        return x == t or (isinstance(t, tuple)
-                          and any(occurs(x, part) for part in t))
+Separating generation from solving keeps the typing rules readable and lets error messages be tuned by the order constraints are solved in.
 
-    while todo:
-        s, t = map(apply, todo.pop())
-        if s == t:
+## 22.4 Unification
+
+Solve equations by repeatedly taking one:
+
+- identical sides: drop it;
+- variable = type: if the variable occurs inside the type, **fail** (the **occurs check**); otherwise substitute everywhere;
+- arrow = arrow: equate domains and codomains;
+- otherwise fail: a type error.
+
+~~~python
+def apply(sub, t):
+    match t:
+        case ("var", n): return apply(sub, sub[n]) if n in sub else t
+        case ("->", a, b): return arrow(apply(sub, a), apply(sub, b))
+    return t
+
+def occurs(n, t):
+    return t == ("var", n) or (t[0] == "->" and (occurs(n, t[1]) or occurs(n, t[2])))
+
+def unify(equations, sub=None):
+    sub = dict(sub or {})
+    work = list(equations)
+    while work:
+        a, b = work.pop()
+        a, b = apply(sub, a), apply(sub, b)
+        if a == b:
             continue
-        if unknown(t) and not unknown(s):
-            s, t = t, s
-        if unknown(s):
-            if occurs(s, t):
-                raise TypeError("would require an infinite type")
-            solution[s] = t
-        elif isinstance(s, tuple) and isinstance(t, tuple):
-            todo.extend(zip(s, t))
+        if a[0] == "var" or b[0] == "var":
+            (_, n), other = (a, b) if a[0] == "var" else (b, a)
+            if occurs(n, other):
+                raise TypeError("occurs check: infinite type")
+            sub[n] = other
+        elif a[0] == b[0] == "->":
+            work += [(a[1], b[1]), (a[2], b[2])]
         else:
-            raise TypeError("different constructors")
-    return {x: apply(t) for x, t in solution.items()}
+            raise TypeError(f"cannot unify {a} with {b}")
+    return sub
 
+def infer(term, ctx=None):
+    out, fresh = [], itertools.count()
+    ty = constraints(term, ctx or {}, fresh, out)
+    return apply(unify(out), ty)
 
-assert unify([("?f", ("?x", "?r")), ("?x", "Bool")]) == {
-    "?x": "Bool", "?f": ("Bool", "?r")
-}
-for impossible in [("?x", ("?x", "Bool")), ("Int", "Bool")]:
-    try:
-        unify([impossible])
-    except TypeError:
-        pass
-    else:
-        raise AssertionError("accepted an inconsistent equation")
+identity = ("lam", "x", ("var", "x"))
+assert infer(identity) == arrow(("var", 0), ("var", 0))
+assert infer(("app", identity, ("zero",))) == "Nat"
+try:
+    infer(("lam", "x", ("app", ("var", "x"), ("var", "x"))))
+except TypeError as error:
+    assert "occurs" in str(error)
+else:
+    raise AssertionError("self-application must fail")
 ~~~
 
-## Generalization is not ordinary parameter passing
+Unification returns the **most general unifier**: every other solution is a further substitution of it. It terminates because each step removes a variable or shrinks the equations. Without the occurs check it would build a cyclic type and may loop (or, deliberately, give equi-recursive types).
 
-In an ML-style extension, infer the right-hand side of let, solve its constraints, then quantify only variables free in the resulting type but not in the resulting environment. Each occurrence of the binding can instantiate the quantified variables freshly. An ordinary lambda parameter remains monomorphic.
+## 22.5 Principal types
 
-~~~text
-ML-style illustration:
+The solution for a term is its **principal type**: all its other types are instances. This is what makes inference predictable, and it allows checking parts independently. Richer features (subtyping, overloading, higher-rank polymorphism) tend to lose principality, which is why they require annotations.
 
-let id x = x in (id 42, id true)
+## 22.6 Implicit type annotations
+
+A surface language lets you write `λx. t`. The elaborator treats it as `λx:X. t` with a fresh X, or, better, the constraint rule invents the variable itself (as `constraints` does). The difference shows under duplication: a macro that copies an unannotated lambda gets an independent variable in each copy only with the second approach.
+
+## 22.7 Let-polymorphism
+
+With the rules above, `let id = λx. x in (id 0, id true)` fails: one variable must be both Nat and Bool. **Let-polymorphism** (Hindley–Milner) fixes it: after inferring the bound term, **generalize** the variables that do not appear in the context into a **type scheme** ∀X. X → X, and **instantiate** it with fresh variables at each use.
+
+~~~python
+def variables(t):
+    if t[0] == "var": return {t[1]}
+    return variables(t[1]) | variables(t[2]) if t[0] == "->" else set()
+
+def instantiate(scheme, fresh):
+    bound, ty = scheme
+    return apply({n: ("var", next(fresh)) for n in bound}, ty)
+
+fresh = itertools.count(100)
+scheme = ({0}, arrow(("var", 0), ("var", 0)))       # forall X0. X0 -> X0
+first, second = instantiate(scheme, fresh), instantiate(scheme, fresh)
+assert unify([(first, arrow("Nat", "Nat")), (second, arrow("Bool", "Bool"))])
 ~~~
 
-The calls instantiate id independently to Int → Int and Bool → Bool. In λy. let f = λx.y in …, the type of y remains fixed across uses of f: it is free in the environment. The argument type can be generalized without generalizing the captured result type. Effects demand care: unrestricted generalization can make two uses of the same mutable cell disagree about what is stored. An ML-style value restriction rules out common forms of that error.
+Why `let` and not `λ`? The bound definition is visible and fully inferred before its uses; a lambda's argument is unknown, so its type must be a single one (generalizing it needs System F, where inference is undecidable).
 
-**Why:** Reconstruction removes redundant annotations without arbitrary guesses. **When:** Rely on it for predictable local code, but annotate interface intent and expressions that require features beyond the inference algorithm, such as higher-rank polymorphism.
+**Variables still mentioned in Γ must not be generalized**: they are fixed by the surrounding code.
 
-## Exam practice
+**The value restriction.** With references, `let r = ref (λx. x)` must not become `∀X. Ref (X→X)`: one could store a Nat function and apply it to a Bool. ML generalizes only when the bound term is a syntactic **value**. It rejects a few safe programs; the workaround is to eta-expand.
 
-1. Infer the most general type of λf.λx.f (f x).
-2. Why does λx.x x fail in this finite type system?
-3. Can an ML-style polymorphic let always be translated to a monomorphic lambda application without changing typing?
+**Cost:** almost linear in practice, but exponential in the worst case (nested lets doubling the type size).
 
-**Answers:** 1. (A → A) → A → A: the inner result must match the outer input. 2. The occurrence check rejects X = X → Y. 3. No. The two calls to id above instantiate a let-bound scheme differently, but would have to agree on one monomorphic parameter type.
+## 22.8 Notes
+
+Robinson gave unification (1965); Milner and Damas the let discipline. **When to annotate anyway:** public interfaces (stable, documented, better errors), and wherever inference would choose something less or more general than you mean.
+
+### Experiments to run with your AI
+
+1. *"In OCaml, what does `let r = ref []` print as its type, and why?"* **Predict first.**
+2. *"Remove the occurs check and unify `X = X → X`."* Predict what the program does.
+3. *"Write nested lets that make the inferred type exponentially large."* Predict the size at depth 5.
+
+## Exam practice and answers
+
+1. Infer the type of `λf. λx. f (f x)`.
+2. Why does `(λf. (f 0, f true)) (λx. x)` fail while the `let` version succeeds?
+3. What is a most general unifier of `X → Y` and `Nat → Z`?
+4. When is generalizing a variable unsound?
+
+**Answers:** 1. `(X → X) → X → X`. 2. A lambda-bound f has one type; let-bound schemes are instantiated per use. 3. `[X ↦ Nat, Y ↦ Z]` (or `Z ↦ Y`). 4. When it occurs in the context, or when the bound term is not a value in a language with mutable state.
+
+**Questions to ask when reviewing inferred code:** Is the inferred signature the one intended? Did a variable silently become `Any` or a concrete type? Should this public function be annotated?

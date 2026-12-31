@@ -1,33 +1,133 @@
-# Book 16. Making subtype checking executable
+# Book 16. Making subtyping algorithmic
 
-## Replace transitivity search with syntax-directed comparison
+Chapter 15's rules define what is true but not how to decide it: transitivity asks you to guess a middle type, and subsumption can be applied anywhere. This chapter replaces both with rules that are driven by the shape of the input, and proves nothing was lost. After it you should be able to implement a subtype check and compute the type of a conditional.
 
-The declarative rules state what counts, not how to decide it. A rule “find U such that S <: U and U <: T” requires guessing from an unbounded set. In the finite language of Top, arrows, and immutable records, decide a comparison by inspecting the two outer constructors:
+## 16.1 Algorithmic subtyping
+
+A rule set is **algorithmic** (syntax-directed) when at most one rule can produce a given conclusion shape and every premise is made of parts of the conclusion.
+
+Two offenders. **Transitivity** `S <: U, U <: T` mentions U, which appears nowhere in the conclusion. **Reflexivity** and the three record rules overlap. The fixes:
+
+- merge width, depth and permutation into one record rule: every label of the target appears in the source, with a subtype;
+- drop transitivity and general reflexivity, keeping reflexivity only for base types.
 
 ~~~text
-sub(S, Top)           = true
-sub(A → B, C → D)     = sub(C, A) and sub(B, D)
-sub({li: Si}, {lj:Tj}) = every target label lj exists in S
-                         and sub(S[lj], Tj) holds
-sub(S, T)             = false otherwise
+                 T <: Top           A <: A (base)
+T1 <: S1   S2 <: T2            { labels of T } ⊆ { labels of S },  S.l <: T.l
+S1→S2 <: T1→T2                       {l:S…} <: {l:T…}
 ~~~
 
-For a grammar with rigid base types, add equality of matching base types. Bindings in this example do not include type variables or recursive types. Each recursive comparison works on proper subterms; a measure is the sum of the input type sizes. Soundness follows by induction on the algorithm's derivation. For completeness, first prove admissibility of reflexivity and transitivity for the syntax-directed rules. The transitivity case for arrows composes domains in reverse order; the record case composes by finding each demanded label in the intermediate record and then in the first record. Then induct on the declarative proof. **Why:** Transitivity belongs in a theorem, not a search loop. **When:** This strategy works in a finite structural fragment; recursive types and bounded quantifiers require separate termination arguments.
+The obligation is to show the removed rules are **admissible**: whenever the premises are derivable algorithmically, so is the conclusion. Reflexivity is by induction on the type, transitivity by induction on the sizes of the two derivations.
 
-## Infer a minimal type before checking expectations
+~~~python
+TOP, BOT = "Top", "Bot"
+def arrow(a, b): return ("->", a, b)
+def record(**fields): return ("rec", tuple(sorted(fields.items())))
 
-Do not add a nondeterministic “choose any supertype” case to inference. Infer the function and argument types once; for an application, inspect the function’s inferred arrow type and test the inferred argument against its domain. Return the inferred arrow codomain. A projection looks up the field in the inferred record. When a client provides an expected type, infer a type S then check S <: expected. The usefulness of this recipe rests on a minimal-typing result: the inferred type is below every type the declarative rules can assign in this fragment. Prove that by induction on inference alongside completeness for typable inputs; a wider record loses labels and a wider arrow cannot accept more arguments or promise a more precise result.
+def subtype(s, t):
+    if t == TOP or s == BOT:
+        return True
+    match s, t:
+        case str(), str():
+            return s == t
+        case ("->", s1, s2), ("->", t1, t2):
+            return subtype(t1, s1) and subtype(s2, t2)
+        case ("rec", fs), ("rec", ft):
+            have = dict(fs)
+            return all(l in have and subtype(have[l], ty) for l, ty in ft)
+    return False
 
-## Joins and meets
+types = [TOP, BOT, "Nat", record(), record(x="Nat"), record(x="Nat", y=TOP),
+         arrow(TOP, "Nat"), arrow("Nat", TOP), arrow(BOT, BOT)]
+assert all(subtype(t, t) for t in types)                       # reflexivity
+assert all(subtype(a, c) for a in types for b in types for c in types
+           if subtype(a, b) and subtype(b, c))                 # transitivity
+~~~
 
-A join is the least common supertype; a meet is the greatest common subtype. For immutable records, the join keeps common labels and recursively joins their types. The meet keeps the union of labels and recursively meets the types of conflicting fields; in a fragment without Bot it can fail to exist. For arrows, the join uses the meet of domains and the join of codomains whenever that domain meet exists. For example, the join of {p: Nat, ok: Bool} and {p: Nat, id: Nat} is {p: Nat}. A conditional returning these two record shapes should retain access to p; immediately choosing Top would discard it.
+Those two assertions test the admissibility claims on samples. Every recursive call is on smaller types, so the function terminates.
 
-## Bottom needs an explicit algorithmic case
+## 16.2 Algorithmic typing
 
-If the inferred function expression has type Bot, the declarative system can assign it an arrow type even though its minimal type is not syntactically an arrow. Similarly, projection from an expression of type Bot can be typed by treating it as a record. The algorithm needs special cases that infer Bot for those eliminations; a strict application still checks that its argument is typable. This is not permission to overlook errors in arbitrary subexpressions. Consider a nonreturning callee and an unbound argument name: the declarative application rule still requires a derivation for both subterms.
+Subsumption can be inserted anywhere, but it is only **needed** in one place: at an application, where the argument's type must fit the parameter. So fold the check into application and delete T-Sub:
 
-## Exam practice
+~~~text
+Γ ⊢ f : T11 → T12      Γ ⊢ a : T2      T2 <: T11
+-------------------------------------------------
+                 Γ ⊢ f a : T12
+~~~
 
-1. Why does collapsing all conditionals to Top fail minimal typing? **Answer:** Some branches share a smaller supertype, such as a record retaining a field, so Top is not below all assignable types.
-2. Are {x: Nat, y: Bool} and {x: Top} a case for width only? **Answer:** No. Forget y by width and widen x by depth.
-3. Why is Bot a special case of projection? **Answer:** It can be used as a record with the requested field even though its inferred type has no field map.
+The algorithm now synthesizes each term's **minimal type**: the smallest type the declarative system could give it.
+
+- **Soundness:** whatever the algorithm derives, the declarative system derives too.
+- **Completeness (minimal typing):** if the declarative system gives t type T, the algorithm gives some S with `S <: T`.
+
+Minimality matters: inferring too high a type throws away fields a later projection needs.
+
+## 16.3 Joins and meets
+
+Without subsumption, what type does `if c then a else b` get when the branches differ? The **join** (least common supertype) of the two. For records, the join keeps the **common** labels and joins their types. For arrows, the parameter needs the **meet** (greatest common subtype) and the result the join.
+
+~~~python
+def join(s, t):
+    if subtype(s, t): return t
+    if subtype(t, s): return s
+    match s, t:
+        case ("rec", fs), ("rec", ft):
+            a, b = dict(fs), dict(ft)
+            return record(**{l: join(a[l], b[l]) for l in a.keys() & b.keys()})
+        case ("->", s1, s2), ("->", t1, t2):
+            m = meet(s1, t1)
+            return TOP if m is None else arrow(m, join(s2, t2))
+    return TOP
+
+def meet(s, t):
+    """Greatest common subtype, or None (this toy version ignores Bot as an answer)."""
+    if subtype(s, t): return s
+    if subtype(t, s): return t
+    match s, t:
+        case ("rec", fs), ("rec", ft):
+            a, b = dict(fs), dict(ft)
+            out = {}
+            for l in a.keys() | b.keys():
+                out[l] = meet(a[l], b[l]) if l in a and l in b else a.get(l, b.get(l))
+                if out[l] is None: return None
+            return record(**out)
+        case ("->", s1, s2), ("->", t1, t2):
+            m = meet(s2, t2)
+            return None if m is None else arrow(join(s1, t1), m)
+    return None
+
+assert join(record(x="Nat", y="Nat"), record(x="Nat", z="Nat")) == record(x="Nat")
+assert meet(record(x="Nat"), record(y="Nat")) == record(x="Nat", y="Nat")
+~~~
+
+With `Top` and without `Bot`, joins always exist; meets exist only for pairs with a common subtype (two different base types have none). With `Bot` as a type, every pair has a meet, and the `None` cases above would return Bot.
+
+Languages often refuse instead: Java and many others ask the programmer to annotate when the join is surprising, because `Top` silently accepted is usually a bug.
+
+## 16.4 Algorithmic typing and the bottom type
+
+With `Bot`, a term such as `error true` has a function of type Bot. Since `Bot <: T1 → T2` for every arrow, the application is allowed, and its minimal type is `Bot`. Likewise projecting a field from Bot gives Bot. So **each elimination form needs an extra case**:
+
+~~~text
+Γ ⊢ f : Bot    Γ ⊢ a : T      gives    Γ ⊢ f a : Bot
+~~~
+
+Forgetting it rejects programs the declarative system accepts.
+
+### Experiments to run with your AI
+
+1. *"Delete the flip in the arrow case of `subtype` and rerun the two assertions."* **Predict first** whether reflexivity or transitivity notices.
+2. *"Property-test that `join(s,t)` is a supertype of both and below every common supertype in the sample set."* Predict which pair exercises the meet.
+3. *"Ask TypeScript, mypy and Java for the type of a conditional with two unrelated branches."* Predict: union, `object`, or error?
+
+## Exam practice and answers
+
+1. Why can transitivity not simply stay as a rule in the checker?
+2. What is the join of `{x:Nat, y:Bool}` and `{x:Nat}`? Their meet?
+3. What is the join of `{a:Nat} → Nat` and `{b:Nat} → Nat`?
+4. Why does the algorithm still accept programs that used subsumption on a function position?
+
+**Answers:** 1. The checker would have to search over all possible middle types. 2. Join `{x:Nat}`; meet `{x:Nat, y:Bool}`. 3. `{a:Nat, b:Nat} → Nat`: the parameter is the meet. 4. Inversion: a supertype of an arrow that is still an arrow only shrinks the parameter and grows the result, so checking the argument against the original arrow is at least as permissive.
+
+**Questions to ask when reviewing AI-written subtype checkers:** Is there recursion on a guessed type? Do the arrow cases of join use meet? Is Bot handled at every elimination?

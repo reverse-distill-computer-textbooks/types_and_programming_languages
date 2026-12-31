@@ -1,53 +1,111 @@
-# Book 28. Checking bounded polymorphism
+# Book 28. Metatheory of bounded quantification
 
-## Expose an operator's head constructor
+To implement F<: we need algorithms for typing and subtyping. Type variables hide arrows behind bounds, and the two quantifier rules behave very differently: one decidable, the other not. After this chapter you should be able to run the algorithms on small inputs and explain what undecidability means for a compiler.
 
-Under `X<:Nat→Bool, Y<:X`, an expression f of type Y is usable as a function. Follow the bound of Y to X and then to `Nat→Bool`. Exposure follows variable bounds to the first nonvariable type; it is neither arbitrary widening nor type substitution throughout the original type. In a well-formed ordered context, the bound of a variable refers only to earlier variables, so this particular walk terminates.
+## 28.1 Exposure
 
-**Why:** An application needs to see an arrow (or a universal for a type application), while a variable's most precise type may not be an arrow. **When:** Expose at an eliminator, not for every variable lookup. Returning a variable at its bound would throw away the information that a later call needs.
+To apply `f : X` where `X <: Nat → Nat`, the checker must find the arrow. **Exposure** (Γ ⊢ T ⇑ T′) promotes variables to their bounds until something else appears:
 
-## Synthesize the least justified type
+~~~python
+def expose(t, bounds):
+    while isinstance(t, tuple) and t[0] == "var":
+        t = bounds[t[1]]
+    return t
 
-A minimal type S for e is itself a type of e, and S <: T for every other type T for e in the same context. Instead of having the algorithm guess arbitrary subsumption steps, synthesize the subterms' minimal types, expose the operator, and perform a targeted subtype check.
-
-~~~text
-Application e1 e2:
-  expose(Γ, synth(Γ,e1)) must be A → B
-  require synth(Γ,e2) <: A under Γ
-  return B
-
-Type application e [U]:
-  expose(Γ, synth(Γ,e)) must be ∀X<:A. B
-  require U well formed and U <: A under Γ
-  return B[U/X]
+bounds = {"Y": ("->", "Nat", "Nat"), "X": ("var", "Y")}
+assert expose(("var", "X"), bounds) == ("->", "Nat", "Nat")
 ~~~
 
-For the core calculus, correctness relates every algorithmic result to a declarative typing derivation. Completeness compares the algorithmic result with the conclusion of an arbitrary declarative derivation. This is not a principal **inference** theorem about assigning missing annotations. If the subtype predicate is only a partial procedure, the resulting checker is only partial as well.
+It terminates because a bound mentions only earlier variables.
 
-## Kernel subtyping: compare the same domain of instantiation
+## 28.2 Minimal typing
 
-With binders alpha-aligned, Kernel's universal comparison requires the **same bound** on both sides (syntactic equality in the basic calculus modulo alpha). Compare their bodies under that bound. Other cases are directed by shape: match the right-hand Top, compare arrow domains in reverse and results forward, or promote a source variable to its bound when equality does not suffice. A direct transitivity rule would require guessing a middle type; the algorithm removes it and proves it admissible. Termination can be shown by a measure accounting for bound expansion, not by naïvely counting syntax nodes.
+The algorithm is Chapter 16's with exposure at each elimination:
 
-## Full subtyping: the client's bound can be tighter
+~~~text
+Γ ⊢ t1 : T1    Γ ⊢ T1 ⇑ (T11→T12)    Γ ⊢ t2 : T2    Γ ⊢ T2 <: T11   gives  t1 t2 : T12
+~~~
 
-For S = `∀X<:S₁. S₂` and T = `∀X<:T₁. T₂`, Full allows S <: T if `T₁ <: S₁` in Γ and `S₂ <: T₂` in Γ extended with `X<:T₁`. A source that works for every X below Top can be used by a client that only ever chooses X below Nat. Thus `∀X<:Top. X→X <: ∀X<:Nat. X→X` is accepted by Full and rejected by basic Kernel. Reversing the direction would permit invalid type arguments.
+It is sound, and complete in the sense that it finds a minimal type. A variable's own type stays X (not exposed) until an elimination forces it: exposing early would lose information the caller needs back.
 
-## Why a syntax-directed presentation is not a decision procedure
+## 28.3 Subtyping in kernel F<:
 
-Removing arbitrary transitivity guesses makes the rules more directly executable, but Full compares bodies in a context with a changed bound. Subsequent promotions can reintroduce structure that a local-size argument counted as removed. Sound and complete rules for derivability do not guarantee termination. Pierce's undecidability result rules out a total, sound and complete checker for general Full subtyping; it is not just a failure to optimize one recursive implementation. Kernel's restriction is therefore a language-design tradeoff, not merely a compiler shortcut. See [Pierce's technical treatment](https://www.cis.upenn.edu/~bcpierce/papers/thesis.pdf).
+Algorithmic rules replace reflexivity and transitivity by:
 
-## Merge branch types using order, not guessing
+~~~text
+S <: Top                          X <: X
+X<:U ∈ Γ,  Γ ⊢ U <: T   gives  X <: T                (transitivity only through a bound)
+arrows as before
+Γ, X<:U ⊢ S2 <: T2       gives  ∀X<:U. S2 <: ∀X<:U. T2
+~~~
 
-A join is the least shared supertype; a meet is the greatest shared subtype. A conditional's minimal type needs a join of its branches in a calculus with conditionals and subsumption. For immutable records with compatible same-named fields, the join keeps just the common field names and joins their types; for arrows, joining flips the domain operation to a meet and joins the results. If arrow domains lack a common subtype, this structural arrow candidate is unavailable. In the basic Kernel calculus, joins exist and pairs with a common lower bound have meets. This is more precise than calling it an unrestricted lattice without Bot. Full can lack a least shared supertype even though Top is always one shared supertype.
+Termination: give each type a **weight** in its context, where a variable weighs one more than its bound. Every recursive call has smaller weight.
 
-## Existentials and bottom change the theorem statement
+## 28.4 Subtyping in full F<:
 
-A bounded package with a tighter witness bound gives its client at least the bound promised by a wider existential interface. Covariantly comparing those bounds is natural, but comparing public payloads can interact with which bound is assumed under the binder and with unpacking, where a local witness must not escape. Not every such rule preserves minimal typing; [Ghelli and Pierce](https://www.sciencedirect.com/science/article/pii/S0304397596003003) distinguish formulations and recover minimal typing for a restricted variant.
+Same, with the quantifier rule
 
-With Bot, `X<:Bot` implies both X <: Bot and Bot <: X. For example, in that context `X→X` and `Bot→Bot` subtype each other, although their raw ASTs differ. Kernel's essential algorithmic results can be recovered with additional reasoning about such cases; do not reuse a no-Bot proof unchanged.
+~~~text
+Γ ⊢ T1 <: S1     Γ, X<:T1 ⊢ S2 <: T2     gives   ∀X<:S1. S2 <: ∀X<:T1. T2
+~~~
 
-## Exam practice
+Note the body is checked under the **new, tighter** bound T1. The procedure is sound and complete: if a derivation exists it finds it.
 
-1. For `Y<:X, X<:Nat→Bool` (with X declared first), f:Y, what type does f 0 synthesize? **Answer:** Bool. Expose Y to the arrow, then check the argument against Nat.
-2. Does Full's undecidability mean every example with different bounds diverges? **Answer:** No. It means no total algorithm decides all instances soundly and completely.
-3. With immutable fields, what is the join of `{tag:Nat, x:Bool}` and `{tag:Nat, y:Bool}`? **Answer:** `{tag:Nat}`; it retains the common contract without unnecessarily widening to Top.
+~~~python
+def subtype(s, t, bounds, fuel):
+    """Types: "Top", ("var", X), ("->", a, b), ("all", X, bound, body)."""
+    if fuel == 0:
+        raise TimeoutError("gave up")
+    if t == "Top" or s == t:
+        return True
+    match s, t:
+        case ("var", x), _:
+            return subtype(bounds[x], t, bounds, fuel - 1)
+        case ("->", s1, s2), ("->", t1, t2):
+            return subtype(t1, s1, bounds, fuel - 1) and subtype(s2, t2, bounds, fuel - 1)
+        case ("all", x, u1, b1), ("all", y, u2, b2) if x == y:
+            return (subtype(u2, u1, bounds, fuel - 1)
+                    and subtype(b1, b2, {**bounds, x: u2}, fuel - 1))
+    return False
+
+nat = ("->", "Top", "Top")
+wide, narrow = ("all", "X", "Top", "Top"), ("all", "X", nat, "Top")
+assert subtype(wide, narrow, {}, 10) and not subtype(narrow, wide, {}, 10)
+~~~
+
+(This toy requires both binders to use the same name; a real checker uses indices.)
+
+## 28.5 Undecidability of full F<:
+
+But it may not **terminate**. Because rechecking under new bounds can produce a problem **larger** than the original, there is no decreasing weight. Ghelli gave a small judgment on which the algorithm loops forever with growing types; Pierce showed that subtyping for full F<: is **undecidable**, by reducing the halting problem of a counter-like machine to it. No better algorithm exists.
+
+In practice such inputs are contrived. Real languages with similar power (Java generics with wildcards, Scala, C++ templates) are also undecidable in corners and use recursion limits, so "the checker gave up" is a possible answer. The `fuel` above is that limit. The design alternative is kernel F<: (or restrictions like it): slightly less expressive, always terminates.
+
+## 28.6 Joins and meets
+
+Kernel F<: has joins for all pairs and meets for pairs with a common subtype, computed as in Chapter 16 plus variable cases (the join of X with T is the join of X's bound with T unless one is already below the other). **Full F<: lacks them**: some pairs have several minimal upper bounds and no least one, so conditionals cannot get a best type.
+
+## 28.7 Bounded existentials
+
+Typing `let {X, x} = t1 in t2` needs a result type **without** X. The minimal type of t2 may mention X, and several unrelated X-free supertypes may exist. In kernel there is a least one, found by promoting X occurrences to their bound according to variance; in full F<: there may not be, so the programmer annotates.
+
+## 28.8 Bounded quantification and the bottom type
+
+Adding `Bot` creates odd equivalences: a variable bounded by Bot **is** Bot (`X<:Bot` gives X <: Bot and Bot <: X), so two syntactically different types are interchangeable, and algorithms need cases for it. Exposure of such a variable must yield Bot, which then accepts every elimination.
+
+### Experiments to run with your AI
+
+1. *"Give a Java generics program that makes `javac` report a stack overflow or recursion limit."* **Predict first** which wildcard direction causes it.
+2. *"Run this toy `subtype` on random types and record the largest fuel used."* Predict how often large fuel appears by chance.
+3. *"Implement the kernel weight function and assert it decreases."* Predict why it fails on the full rule.
+
+## Exam practice and answers
+
+1. Why does application need exposure but returning a variable not?
+2. State the difference between the kernel and full quantifier rules.
+3. What does undecidability imply for an implementation?
+4. Under `X<:Bot`, is `X` a subtype of `Nat`?
+
+**Answers:** 1. Application must see an arrow; returning x can keep the more precise X. 2. Kernel requires identical bounds; full allows the right-hand bound to be smaller. 3. It cannot be both complete and always terminating: restrict the language or accept a resource limit. 4. Yes: X <: Bot <: Nat.
+
+**Questions to ask when reviewing type-level code an AI wrote:** Could checking recurse without bound? What limit reports it? Is a simpler bound enough?

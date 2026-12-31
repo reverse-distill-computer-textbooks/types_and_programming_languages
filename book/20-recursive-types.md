@@ -1,37 +1,125 @@
-# Book 20. Recursive types and unfolding
+# Book 20. Recursive types
 
-## Describing values of unbounded depth
+A list is empty, or a value and **a list**. A tree node has children that are trees. λ→'s types are finite, so none of these can be written. Recursive types add `μX. T`: the type T in which X stands for the whole thing. After this chapter you should be able to define data types with μ, choose between the two formalizations, and see why recursive types bring back divergence.
 
-A fixed product describes a fixed number of slots, not an arbitrarily long chain. A recursive type names the whole chain from inside its own description. Write μX.T for the type whose body is T and whose recursive occurrences are named X. For example, Chain = μX.(Unit + (Int × X)). Its outer sum distinguishes an empty chain from one integer paired with another chain. The binder X belongs to the type language; it does not instruct a program to run repeatedly.
+## 20.1 Examples
 
-Other examples include trees, mutually recursive syntax categories, and objects whose methods return a value with the same interface. Recursion need not always occur positively: μX.(X → Bool) puts X to the left of an arrow. Such a type can be admitted in a calculus with general recursive types, but is not the declaration of an inductive datatype in a total proof language. For D = μX.(X → Bool), the function d = λx:D. (unfold x) x has type D → Bool. The well-typed term d (fold d) reduces back to itself in an iso-recursive calculus. Type safety here does not imply termination.
-
-**Why:** Recursive types impose an interface at every depth without an infinite type expression. **When:** Use a recursive type when nodes contain values of the same shape; use recursive functions when the computation itself needs repetition.
-
-## One layer at a time
-
-The unfolding of R = μX.T is T[X := R], using capture-avoiding type substitution. For Chain it is Unit + (Int × Chain). In an *iso-recursive* presentation, R and its unfolding remain distinct types. Given u of the unfolded type, fold converts u to R; unfold converts an R back. Their cancellation rule is unfold (fold v) → v for values v. A case expression on a Chain must unfold its scrutinee before seeing a sum.
+### Lists
 
 ~~~text
-Typed pseudocode:
-
-empty          = fold (inl unit)       : Chain
-cons 9 empty   = fold (inr (9, empty)) : Chain
-unfold empty  → inl unit              : Unit + (Int × Chain)
+NatList = μX. <nil: Unit, cons: {Nat, X}>
+nil  = <nil = unit>
+cons = λn:Nat. λl:NatList. <cons = {n, l}>
 ~~~
 
-In an *equi-recursive* presentation, R and T[X := R] are definitionally equal. A type checker may compare their unfolded shapes without explicit conversions in the source. This is an equality in the type system, not a claim that the concrete representation uses no indirection or that a compiler has to build infinite trees. Equi-recursion simplifies source operations but adds work to type comparison. Iso-recursion makes conversion points explicit and keeps this equality distinction visible.
+Each value is finite; the **type** describes arbitrarily deep ones.
 
-## Comparing recursive interfaces
+~~~python
+NIL = ("nil",)
+def cons(n, rest): return ("cons", n, rest)
 
-Suppose R = μX.{head: Int, next: X} and S = μY.{next: Y}. Under structural equi-recursive record subtyping, every exposed R layer has the next field that S requires. The same comparison recurs at next, so a proof can use a consistent cycle. If S also required head: Bool, the finite mismatch at head would defeat the proof even though next revisits the pair.
+def total(xs):
+    match xs:
+        case ("nil",): return 0
+        case ("cons", n, rest): return n + total(rest)
 
-For immutable records, check the fields required by the target and recurse covariantly on their types. For function arguments, reverse the comparison. Recursive type constructors are not automatically covariant: the local constructor rules determine which direction is appropriate. The comparison should expose the constructors and inspect all obligations before declaring a cycle successful.
+assert total(cons(2, cons(3, NIL))) == 5
+~~~
 
-## Exam practice
+### Hungry functions
 
-1. Write the one-step unfolding of μX.(Bool × (Unit + X)).
-2. If v : Unit + (Int × Chain), why is fold v needed in only one presentation?
-3. Why does a Bool head requirement in S break the example proof?
+`Hungry = μA. Nat → A` accepts any number of arguments, returning another hungry function each time.
 
-**Answers:** 1. Bool × (Unit + μX.(Bool × (Unit + X))). 2. Iso-recursive typing distinguishes the two types and needs the conversion; equi-recursive typing identifies them. 3. A subtype must satisfy all required fields. A successful circular next obligation does not discharge head.
+~~~python
+def hungry(_n): return hungry
+assert hungry(1)(2)(3) is hungry
+~~~
+
+### Streams and processes
+
+`Stream = μA. Unit → {Nat, A}` yields a number and the rest, on demand. The function delays the recursion, which makes an infinite sequence a finite value. A **process** `μA. Nat → {Nat, A}` also takes input at each step.
+
+~~~python
+def up_from(n):
+    return lambda: (n, up_from(n + 1))
+
+first, rest = up_from(0)()
+second, _ = rest()
+assert (first, second) == (0, 1)
+~~~
+
+### Objects
+
+`Counter = μC. {get: Nat, inc: Unit → C}`: a purely functional object whose methods return new objects (Chapter 32).
+
+### A fixed point, and the untyped calculus
+
+With recursive types, self-application becomes typable: give x the type `μA. A → T`. Then `x x : T`, and so
+
+~~~text
+fix_T = λf:T→T. (λx:(μA.A→T). f (x x)) (λx:(μA.A→T). f (x x))
+~~~
+
+(in call by value, with the extra eta-expansion of Chapter 5). **Termination is lost**, and every type is inhabited by a looping term, so the logic reading of types breaks. The whole untyped lambda-calculus embeds in `D = μX. X → X`: an untyped language is a typed one with one type.
+
+## 20.2 Formalities
+
+What is the relation between `μX.T` and its **unfolding** `[X ↦ μX.T] T`?
+
+| | equi-recursive | iso-recursive |
+|---|---|---|
+| the two types are | **equal** | **isomorphic**, not equal |
+| terms | no annotations | explicit `fold` and `unfold` |
+| checker | must compare infinite trees (Chapter 21) | simple |
+| used by | TypeScript, structural systems | ML datatypes, Haskell, Java (hidden) |
+
+~~~text
+unfold [μX.T] : μX.T → [X ↦ μX.T]T
+fold   [μX.T] : [X ↦ μX.T]T → μX.T
+unfold (fold v) → v
+~~~
+
+In ML, using a constructor **is** a fold, and pattern matching **is** an unfold: the iso-recursive style costs the programmer nothing there.
+
+~~~python
+from dataclasses import dataclass
+
+@dataclass
+class Fold:                 # stands for a value of  mu A. A -> int
+    unfold: object
+
+def fix(f):
+    def step(x):
+        return f(lambda n: x.unfold(x)(n))
+    return step(Fold(step))
+
+fact = fix(lambda again: lambda n: 1 if n == 0 else n * again(n - 1))
+assert fact(5) == 120
+~~~
+
+`x.unfold(x)` is the typed form of `x x`.
+
+## 20.3 Subtyping
+
+Is `μX. Nat → {Even, X}` a subtype of `μX. Even → {Nat, X}` when `Even <: Nat`? It should be: it accepts more and returns less, forever. But naive rule application never ends: comparing the unfoldings leads to the same question again. Accepting a pair that is **already being assumed** is the right answer, and it needs coinduction (Chapter 21).
+
+## 20.4 Notes
+
+**When to reach for recursive types:** any self-similar data. **What to watch:** a type with no base case, such as `μX. {Nat, X}` in a strict language, has no finite values; recursion depth in the host language limits traversals of deep data.
+
+### Experiments to run with your AI
+
+1. *"Write `x x` in OCaml, then make it type-check with a one-constructor datatype."* **Predict first** the error message for the first.
+2. *"Declare a recursive type alias in TypeScript and in mypy."* Predict which shapes are rejected.
+3. *"Build a list 100,000 long and sum it recursively in Python."* Predict the failure and rewrite it.
+
+## Exam practice and answers
+
+1. Unfold `μX. <leaf: Unit, node: {X, X}>` once.
+2. Why does the stream type contain a `Unit →`?
+3. In the iso-recursive style, what are constructors and pattern matching?
+4. Show why recursive types destroy strong normalization.
+
+**Answers:** 1. `<leaf: Unit, node: {T, T}>` where T is the whole μ type. 2. To delay producing the rest, so the value is finite under strict evaluation. 3. Fold and unfold. 4. With `x : μA.A→A`, `(λx. x x)(λx. x x)` type-checks (with fold/unfold) and reduces to itself.
+
+**Questions to ask when reviewing AI-written recursive code:** Is there a base case? Can the data be cyclic? Is recursion depth bounded by input the user controls?
